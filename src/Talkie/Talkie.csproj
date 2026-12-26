@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Talkie</AssemblyName>
+    <RootNamespace>Talkie</RootNamespace>
+    <StartupObject>Talkie.Program</StartupObject>
+    <ApplicationIcon>Views\talkie.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Talkie.Core\Talkie.Core.csproj" />
+    <Resource Include="Views\talkie.ico" />
+  </ItemGroup>
+</Project>

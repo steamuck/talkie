@@ -1,0 +1,13 @@
+{
+  "programs": ["Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe"],
+  "panel": "panels_",
+  "connection": "rtcConnectionStatus",
+  "account": "accountPopoutButton",
+  "accountName": "title_",
+  "switch": "audioButtonWithMenu_",
+  "person": "voiceUser_",
+  "personName": "username_",
+  "speaking": "usernameSpeaking_",
+  "call": "callContainer_",
+  "callPerson": "avatarWrapper_"
+}

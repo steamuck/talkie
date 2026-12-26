@@ -1,0 +1,7 @@
+* text=auto
+*.dll binary
+*.onnx binary
+*.png binary
+*.ico binary
+# These ship exactly as they are
+native/licenses/** -text

@@ -1,0 +1,11 @@
+# isim|dil|ses|önceki cümle başladıktan sonra beklenecek saniye (boş = bitince)|cümle
+Dmitri|ru|1||Привет всем, меня хорошо слышно?
+Jake|en|6||Yeah, loud and clear. Are we going north or south this time?
+Алина|ru|5||Давайте на север, там обычно меньше людей.
+Elif|tr|8||Bana uyar, ama önce biraz mermi bulmam lazım.
+Jake|en|6||Hold on, I hear footsteps behind the house.
+Dmitri|ru|1|1.2|Осторожно, их двое, один на крыше.
+Алина|ru|5||Прикрой меня, я обойду справа.
+Jake|en|6|0.8|Got one! The other guy is almost dead, push him now!
+Elif|tr|8||Helal olsun, çok iyi oynadın.
+Dmitri|ru|1||Отлично сыграли. Я на минуту отойду, налью себе чай.

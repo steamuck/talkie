@@ -1,0 +1,24 @@
+ru|tr|Я спать, завтра на работу, всем пока.
+ru|tr|Кто-нибудь видел, куда он побежал?
+ru|tr|Подожди секунду, мне звонят.
+ru|tr|Да он читер сто процентов, сквозь стены видит.
+ru|tr|Не стреляй, это я, свой!
+ru|tr|У меня патроны кончились, есть у кого-нибудь?
+ru|tr|Мы проиграли из-за тебя, ты вообще смотришь на карту?
+ru|tr|Слышно меня? Что-то наушники барахлят.
+en|tr|There's two of them on the roof, don't peek.
+en|tr|Can someone drop me some ammo? I'm completely out.
+en|tr|My girlfriend's calling, give me a sec.
+en|tr|Bro stop trolling, we're about to lose.
+en|tr|That was insane, how did you even hit that?
+en|tr|Let's just wait for them to come to us.
+tr|en|Beyler toplanın, son bölgeye gidiyoruz.
+tr|en|Arkanda biri var, dön dön dön!
+tr|en|Oğlum niye haber vermiyorsun adam gelince?
+tr|en|Bugün hiç havamda değilim, iki maç atıp çıkacağım.
+tr|en|İnternetim gitti geldi, ne kaçırdım?
+tr|ru|Mermim bitti, bana biraz mermi atar mısın?
+tr|ru|Sakin ol, daha yeni başladık, toparlarız.
+tr|ru|Annem çağırıyor, beş dakikaya geliyorum.
+tr|ru|Solda bir tane var, ağacın arkasında.
+tr|ru|Sen nerelisin, Rusya'dan mı bağlanıyorsun?

@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><RootNamespace>Talkie.Bench</RootNamespace></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\Talkie.Core\Talkie.Core.csproj" /></ItemGroup>
+</Project>
