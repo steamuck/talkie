@@ -27,6 +27,15 @@ public sealed class VoxTokenizer
 
     public int Id(string token) => _ids.TryGetValue(token, out var id) ? id : -1;
 
+    /// <summary>Letters as in most names: not those of a script that would be out of place in a translation.</summary>
+    public bool IsLatin(int id) => _pieces[id] is { } p && !_special.Contains(id) && p.All(c => c < 0x250 || c == '▁');
+
+    /// <summary>Whether a piece cannot belong to the word before it.</summary>
+    public bool Begins(int id) => id < 0 || id >= _pieces.Length || _pieces[id] is not { Length: > 0 } p || !char.IsLetter(p[0]);
+
+    /// <summary>Whether a piece is only a part of a letter.</summary>
+    public bool IsByte(int id) => _pieces[id] is { Length: 6 } p && p.StartsWith("<0x", StringComparison.Ordinal);
+
     public List<int> Encode(string text)
     {
         var symbols = new List<int>(text.Length + 8);
@@ -54,7 +63,7 @@ public sealed class VoxTokenizer
         foreach (var id in ids)
         {
             if (id < 0 || id >= _pieces.Length || _pieces[id] is not { } p || _special.Contains(id)) continue;
-            if (p.Length == 6 && p.StartsWith("<0x", StringComparison.Ordinal)) bytes.Add(Convert.ToByte(p.Substring(3, 2), 16));
+            if (IsByte(id)) bytes.Add(Convert.ToByte(p.Substring(3, 2), 16));
             else bytes.AddRange(Encoding.UTF8.GetBytes(p.Replace('▁', ' ')));
         }
         return Encoding.UTF8.GetString([.. bytes]);

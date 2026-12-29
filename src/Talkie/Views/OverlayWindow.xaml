@@ -1,22 +1,17 @@
 <Window x:Class="Talkie.Views.OverlayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:Talkie.Views"
-        Title="Talkie altyazı" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
-        Width="760" Height="360" FontFamily="{StaticResource Face}" TextOptions.TextFormattingMode="Ideal">
+        Title="Talkie subtitles" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
+        FontFamily="{DynamicResource Face}" TextOptions.TextFormattingMode="Ideal">
   <Grid>
-    <ItemsControl x:Name="Lines" Focusable="False">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:LatestPanel ClipToBounds="True"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl x:Name="Stack" Focusable="False">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><v:LatestPanel ClipToBounds="True" Anchor="{Binding DataContext.Anchor, RelativeSource={RelativeSource AncestorType=Window}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate>
-          <Border CornerRadius="9" Margin="0,3,0,0" Padding="13,7,15,9" HorizontalAlignment="Left" Background="{Binding DataContext.Shade, RelativeSource={RelativeSource AncestorType=Window}}">
+          <Border CornerRadius="12" Margin="0,3" Padding="14,7,16,9" HorizontalAlignment="{Binding DataContext.Side, RelativeSource={RelativeSource AncestorType=Window}}" Background="{Binding DataContext.Shade, RelativeSource={RelativeSource AncestorType=Window}}">
             <StackPanel>
-              <StackPanel Orientation="Horizontal">
-                <Ellipse Width="7" Height="7" Fill="{Binding Person.Brush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding Person.Name}" Foreground="{Binding Person.Brush}" FontFamily="{StaticResource Label}" FontSize="{Binding DataContext.NameSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
-              </StackPanel>
-              <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="#C9C6BA"/></TextBlock>
-              <TextBlock Text="{Binding Second}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}">
-                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding HasSecond}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-              </TextBlock>
-              <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Foreground="#B0ADA0" FontSize="{Binding DataContext.SourceSize, RelativeSource={RelativeSource AncestorType=Window}}">
+              <TextBlock Text="{Binding Person.Name}" Foreground="{Binding Person.Bright}" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" FontSize="{Binding DataContext.NameSize, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding DataContext.ShowNames, RelativeSource={RelativeSource AncestorType=Window}, Converter={x:Static v:Shown.Now}}"/>
+              <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="#C6BFD6"/></TextBlock>
+              <TextBlock Text="{Binding Second}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding HasSecond, Converter={x:Static v:Shown.Now}}"/>
+              <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Foreground="#B0AABF" FontSize="{Binding DataContext.SourceSize, RelativeSource={RelativeSource AncestorType=Window}}">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock">
                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -37,15 +32,15 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <Border x:Name="Frame" Visibility="Collapsed" BorderBrush="{StaticResource Signal}" BorderThickness="2" CornerRadius="10" Background="#66141412" MouseLeftButtonDown="OnDrag">
+    <Border x:Name="Frame" Visibility="Collapsed" BorderBrush="#B39BFF" BorderThickness="2" CornerRadius="14" Background="#99100F15" Cursor="SizeAll" MouseLeftButtonDown="OnDrag">
       <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock Text="Altyazılar burada görünecek" Style="{StaticResource Heading}" HorizontalAlignment="Center"/>
-          <TextBlock Text="Sürükleyip yerleştir, köşeden boyutlandır." Style="{StaticResource Body}" HorizontalAlignment="Center" Margin="0,6,0,12"/>
-          <Button Content="Burada kalsın" Style="{StaticResource Primary}" FontSize="14" HorizontalAlignment="Center" Click="OnDone"/>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+          <TextBlock x:Name="Who" Style="{StaticResource Headline}" FontSize="30" LineHeight="32" Foreground="White" TextAlignment="Center"/>
+          <TextBlock Text="{v:T place.how}" Style="{StaticResource Body}" Foreground="#D4D0DD" TextAlignment="Center" Margin="0,6,0,14"/>
+          <Button Content="{v:T place.done}" Style="{StaticResource Primary}" Background="#F5F3F8" Foreground="#100E16" HorizontalAlignment="Center" Click="OnDone"/>
         </StackPanel>
-        <Thumb x:Name="Corner" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="26" Height="26" Cursor="SizeNWSE" DragDelta="OnResize">
-          <Thumb.Template><ControlTemplate><Grid Background="Transparent"><Path Data="M22,8 L8,22 M22,15 L15,22" Stroke="{StaticResource Signal}" StrokeThickness="2"/></Grid></ControlTemplate></Thumb.Template>
+        <Thumb HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="28" Height="28" Cursor="SizeNWSE" DragDelta="OnResize">
+          <Thumb.Template><ControlTemplate><Grid Background="Transparent"><Path Data="M22,8 L8,22 M22,15 L15,22" Stroke="#B39BFF" StrokeThickness="2"/></Grid></ControlTemplate></Thumb.Template>
         </Thumb>
       </Grid>
     </Border>

@@ -7,8 +7,11 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
-    <ProjectReference Include="..\..\src\Talkie.Core\Talkie.Core.csproj" />
+    <ProjectReference Include="..\..\src\Talkie\Talkie.csproj" />
     <None Include="..\..\assets\glossary.json" Link="glossary.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\languages.bin" Link="languages.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\words.bin" Link="words.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\known.bin" Link="known.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
 </Project>

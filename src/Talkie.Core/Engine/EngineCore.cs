@@ -23,6 +23,8 @@ public sealed class EngineCore : ITrackSink, IDisposable
         public int Stable, Latency;
         public long Stamp, LiveAt;
         public CaptionStage Stage;
+        /// <summary>The second listener may still improve the sentence, so nothing slow or loud is done with it yet.</summary>
+        public bool Checking;
         public CancellationTokenSource? Running;
     }
 
@@ -30,9 +32,12 @@ public sealed class EngineCore : ITrackSink, IDisposable
     readonly Recognizer _ears;
     readonly VadModel _vad;
     readonly FastTranslator _fast;
-    readonly QualityTranslator? _quality;
+    readonly Lock _qualityUse = new();
+    volatile QualityTranslator? _quality;
+    volatile bool _crowded;
     readonly SpeechSynthesizer? _voice;
     readonly Glossary _glossary;
+    readonly TextLanguage _letters;
     readonly ConcurrentDictionary<int, Track> _tracks = new();
     readonly SemaphoreSlim _audio = new(0);
     readonly CancellationTokenSource _stop = new();
@@ -53,60 +58,133 @@ public sealed class EngineCore : ITrackSink, IDisposable
     public event Action<int, bool>? SpeakingChanged;
     public event Action<EngineStats>? StatsReady;
     public event Action<int, long, float[], int>? SpeechReady;
-    public event Action<string>? Fault;
+    public event Action<Trouble, string>? Fault;
+    /// <summary>One of the helpers has joined or left.</summary>
+    public event Action? Joined;
 
-    /// <summary>Human-readable summary of what was chosen after measuring this machine.</summary>
-    public string Profile { get; }
-    public int ChunkMs => 320;
+    public EngineReport Report => new(_settings.Level, _ears.Load, _ears.Second.Turkish, _ears.Second.Card, _quality != null, _voice != null, _crowded);
 
-    public EngineCore(EngineSettings settings, Action<string>? progress = null)
+    /// <param name="progress">Is told how many of how many parts are ready.</param>
+    public EngineCore(EngineSettings settings, Action<int, int>? progress = null)
     {
         _settings = settings;
+        // On the lowest level the game comes first.
+        FullSpeed.Ask(settings.Level != PowerLevel.Light);
         var models = Path.Combine(settings.Root, "models");
-        NativeRuntime.Initialize(Path.Combine(settings.Root, "native"), settings.AsrGpu >= 0 || settings.QualityGpu >= 0);
-        progress?.Invoke("Konuşma tanıma yükleniyor");
-        _vad = new VadModel(Path.Combine(settings.Root, "assets", "vad.onnx"));
-        _ears = new Recognizer(settings);
-        if (_ears.Load > .9) throw new InvalidOperationException("Bu bilgisayar canlı konuşma tanıma için çok yavaş.");
-        progress?.Invoke("Çeviri motoru yükleniyor");
-        _fast = new FastTranslator(Path.Combine(models, "fast"), settings.TranslatorThreads);
-        _fast.Translate("Merhaba", "tr", "en");
-        _glossary = Glossary.Load(Path.Combine(settings.Root, "assets", "glossary.json"));
-        if (File.Exists(Path.Combine(settings.Root, "data", "sozluk.json")))
-            try { _glossary.Add(File.ReadAllText(Path.Combine(settings.Root, "data", "sozluk.json"))); }
-            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or IOException) { progress?.Invoke("sozluk.json okunamadı: " + e.Message); }
-        var qualityPath = Path.Combine(models, "quality.gguf");
-        if (settings.QualityGpu >= 0 && File.Exists(qualityPath))
-        {
-            progress?.Invoke("Cilalama modeli yükleniyor");
-            try
-            {
-                _quality = new QualityTranslator(qualityPath, settings.QualityGpu, 4);
-                _quality.Translate("Merhaba", "tr", "en", [], "Hello");
-            }
-            catch (InvalidOperationException) { _quality?.Dispose(); _quality = null; }
-        }
+        NativeRuntime.Initialize(Path.Combine(settings.Root, "native"), settings.Graphics != Extra.Off);
         var voicePath = Path.Combine(models, "tts");
-        if (settings.Speech && Directory.Exists(voicePath))
-        {
-            progress?.Invoke("Seslendirme yükleniyor");
-            _voice = new SpeechSynthesizer(voicePath, Math.Max(2, settings.TranslatorThreads));
-        }
-        Profile = $"{(_quality != null ? "GPU + CPU" : "CPU")} · yük %{_ears.Load * 100:0}{(_quality != null ? " · cilalama açık" : "")}";
+        var voice = settings.Speech && Directory.Exists(voicePath);
+        var (done, total) = (0, voice ? 3 : 2);
+        progress?.Invoke(0, total);
+        T Part<T>(Func<T> load) { var r = load(); progress?.Invoke(Interlocked.Increment(ref done), total); return r; }
+
+        // What the first word needs loads at once, the rest comes later: see Complete.
+        var ears = Task.Run(() => Part(() => new Recognizer(settings)));
+        var fast = Task.Run(() => Part(() => { var f = new FastTranslator(Path.Combine(models, "fast"), Path.Combine(settings.Root, "assets", "words.bin"), settings.TranslatorThreads); f.Translate("Hello", "en", "tr"); return f; }));
+        var speaker = voice ? Task.Run(() => Part(() => new SpeechSynthesizer(voicePath, Math.Max(2, settings.TranslatorThreads)))) : null;
+        _vad = new VadModel(Path.Combine(settings.Root, "assets", "vad.onnx"));
+        _letters = new(Path.Combine(settings.Root, "assets", "languages.bin"));
+        _glossary = Glossary.Load(Path.Combine(settings.Root, "assets", "glossary.json"));
+        _ears = ears.GetAwaiter().GetResult();
+        if (_ears.Load > 1.5) throw new EngineException(Trouble.TooSlow);
+        try { _fast = fast.GetAwaiter().GetResult(); }
+        catch (Exception e) when (e is not EngineException) { throw new EngineException(Trouble.ModelBroken, e.Message); }
+        _voice = speaker?.GetAwaiter().GetResult();
+        _ears.Second.Trouble += t => Fault?.Invoke(Trouble.Worker, t);
+        _ears.Second.Joined += () => Joined?.Invoke();
 
         for (var i = 0; i < _ears.Listeners; i++) { var first = i == 0; Start("Talkie ASR", () => Recognize(first), ThreadPriority.AboveNormal); }
         Start("Talkie MT", TranslateLoop, ThreadPriority.Normal);
-        if (_quality != null) Start("Talkie Polish", PolishLoop, ThreadPriority.BelowNormal);
         if (_voice != null) Start("Talkie TTS", SpeakLoop, ThreadPriority.Normal);
+    }
+
+    /// <summary>To be called once somebody listens to the events: fetches everything that the first word can do without.</summary>
+    public void Complete()
+    {
+        AddWords();
+        _ears.CallTurkish(_settings);
+        if (_settings.QualityGpu >= 0) Start("Talkie Polish", PolishLoop, ThreadPriority.BelowNormal);
+        if (_settings.Card || _settings.QualityGpu >= 0) Start("Talkie Card", MindCard, ThreadPriority.BelowNormal);
+    }
+
+    /// <summary>Brings the helpers onto the graphics card one after the other, and takes them away again while a game needs the room.</summary>
+    void MindCard()
+    {
+        var models = Path.Combine(_settings.Root, "models");
+        string ear = Path.Combine(models, Recognizer.Card), quality = Path.Combine(models, "quality.gguf");
+        var polite = _settings.Level != PowerLevel.Max && _settings.Graphics != Extra.On;
+        var waiting = new LinkedList<(long Size, bool Polite, Func<bool> Come, Action Go)>();
+        if (_settings.Card && File.Exists(ear)) waiting.AddLast((Hardware.CardEarMemory, polite, _ears.CallCard, _ears.Second.DismissCard));
+        if (_settings.QualityGpu >= 0 && File.Exists(quality)) waiting.AddLast((Hardware.PolishMemory, polite && _settings.Polish != Extra.On, () => CallQuality(quality), DismissQuality));
+        // Who was asked for by name stays, whatever else is going on.
+        foreach (var h in waiting.Where(h => !h.Polite).ToArray()) { waiting.Remove(h); if (h.Come()) Joined?.Invoke(); }
+
+        using var usage = new CardUsage();
+        var room = new CardRoom(_settings.CardMemory);
+        var here = new Stack<(long Size, bool Polite, Func<bool> Come, Action Go)>();
+        while (waiting.Count + here.Count > 0)
+        {
+            var advice = room.Look(Math.Max(0, usage.Read()), here.Count > 0, waiting.First?.Value.Size ?? 0);
+            var crowded = _crowded;
+            if (advice == CardRoom.Advice.Come)
+            {
+                var h = waiting.First!.Value;
+                waiting.RemoveFirst();
+                if (h.Come()) here.Push(h);
+            }
+            else if (advice == CardRoom.Advice.Leave)
+            {
+                var h = here.Pop();
+                h.Go();
+                waiting.AddFirst(h);
+            }
+            _crowded = waiting.Count > 0 && advice != CardRoom.Advice.Come;
+            if (advice != CardRoom.Advice.Stay || crowded != _crowded) Joined?.Invoke();
+            if (_stop.Token.WaitHandle.WaitOne(advice == CardRoom.Advice.Come ? 0 : 2000)) return;
+        }
+    }
+
+    bool CallQuality(string path)
+    {
+        QualityTranslator? q = null;
+        try { q = new QualityTranslator(path, _settings.QualityGpu, 4); q.Translate("Hello", "en", "tr", [], "Merhaba"); }
+        catch (InvalidOperationException) { q?.Dispose(); return false; }
+        _quality = q;
+        return true;
+    }
+
+    void DismissQuality()
+    {
+        lock (_qualityUse)
+        {
+            var q = _quality;
+            _quality = null;
+            q?.Dispose();
+        }
+    }
+
+    /// <summary>Adds the user's own words, which count more than the list that comes along. A mistake in them stops nothing.</summary>
+    void AddWords()
+    {
+        var own = Path.Combine(_settings.Root, "data", "sozluk.json");
+        if (!File.Exists(own)) return;
+        try { _glossary.Add(File.ReadAllText(own), true); }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException or IOException) { Fault?.Invoke(Trouble.Glossary, e.Message); }
     }
 
     void Start(string name, Action body, ThreadPriority priority)
     {
         var t = new Thread(() =>
         {
-            try { body(); }
-            catch (OperationCanceledException) { }
-            catch (Exception e) { Fault?.Invoke($"{name}: {e.Message}"); }
+            // One sentence that something goes wrong with must not silence all that follow.
+            while (!_stop.IsCancellationRequested)
+                try { body(); return; }
+                catch (OperationCanceledException) { return; }
+                catch (Exception e)
+                {
+                    Fault?.Invoke(Trouble.Worker, $"{name}: {e.Message}");
+                    _stop.Token.WaitHandle.WaitOne(300);
+                }
         }) { IsBackground = true, Name = name, Priority = priority };
         _threads.Add(t);
         t.Start();
@@ -166,13 +244,13 @@ public sealed class EngineCore : ITrackSink, IDisposable
         {
             t.Pump(_ears);
             // The same number may already belong to somebody new.
-            if (t.Closing && t.QueuedSamples == 0) { _tracks.TryRemove(new(t.Id, t)); t.Dispose(); return false; }
+            if (t.Closing && t.QueuedSamples == 0 && !t.Pending) { _tracks.TryRemove(new(t.Id, t)); t.Dispose(); return false; }
             t.Release();
             return true;
         }
-        catch (InvalidOperationException e)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            Fault?.Invoke("Konuşma tanıma: " + e.Message);
+            Fault?.Invoke(Trouble.Worker, e.Message);
             _tracks[t.Id] = new Track(t.Id, t.Settings, _vad, _settings.Expected, this);
             t.Dispose();
             return false;
@@ -192,10 +270,11 @@ public sealed class EngineCore : ITrackSink, IDisposable
         CaptionWithdrawn?.Invoke(track.Id, id);
     }
 
-    void ITrackSink.Open(Track track, long id, string? language, string text, string settled, long stamp) => Update(track, id, language, text, settled, stamp, CaptionStage.Live);
-    void ITrackSink.Closed(Track track, long id, string? language, string text, long stamp) => Update(track, id, language, text, text, stamp, CaptionStage.Final);
+    void ITrackSink.Open(Track track, long id, string? language, string text, string settled, long stamp) => Update(track, id, language, text, settled, stamp, CaptionStage.Live, false);
+    void ITrackSink.Closed(Track track, long id, string? language, string text, long stamp, bool checking) => Update(track, id, language, text, text, stamp, CaptionStage.Final, checking);
+    void ITrackSink.Wake() => _audio.Release();
 
-    void Update(Track track, long id, string? language, string text, string settled, long stamp, CaptionStage stage)
+    void Update(Track track, long id, string? language, string text, string settled, long stamp, CaptionStage stage, bool checking)
     {
         lock (_gate)
         {
@@ -204,12 +283,19 @@ public sealed class EngineCore : ITrackSink, IDisposable
                 _lines[id] = line = new Line { Track = track, Id = id, Settings = track.Settings };
                 foreach (var old in _lines.Keys.Where(k => k < id - 200).ToList()) _lines.Remove(old);
             }
+            var final = stage == CaptionStage.Final;
             line.Settings = track.Settings;
+            line.Checking = checking;
+            // The second listener agrees with the first: what is on the screen stays.
+            if (final && line.Stage == CaptionStage.Final && line.Source == text && line.Translated == text && line.TranslatedFrom == (language, line.Settings.Target))
+            {
+                if (!checking) Finish(line);
+                return;
+            }
             line.Language = language;
             line.Source = text;
             line.Settled = settled;
             line.Stamp = stamp;
-            var final = stage == CaptionStage.Final;
             // A line that was finished may reopen when the speaker carries on after a breath.
             line.Stage = CaptionStage.Live;
             if (language == line.Settings.Target || language == null && final)
@@ -260,7 +346,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                     var t0 = Stopwatch.GetTimestamp();
                     var target = line.Settings.Target;
                     var known = final && line.Translated == text && line.TranslatedFrom == (language, target) && line.Translation.Length > 0;
-                    var result = known ? line.Translation : _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel.Token);
+                    var result = known ? line.Translation : _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel.Token, _settings.Familiar);
                     var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
                     if (!known) _translateMs += (ms - _translateMs) * .1;
                     Publish(line, text, language, target, result, final);
@@ -285,7 +371,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                 if (line != null)
                 {
                     // Bounds the load: live updates use at most about two thirds of one worker, however slow the machine is.
-                    var due = line.LiveAt + (long)(Math.Max(220, _translateMs * (line.Settings.Second == null ? 1.5 : 3)) * Stopwatch.Frequency / 1000);
+                    var due = line.LiveAt + (long)(Math.Max(160, _translateMs * (line.Settings.Second == null ? 1.5 : 3)) * Stopwatch.Frequency / 1000);
                     wait = (int)Math.Max(0, (due - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
                     if (wait == 0) { _live.Remove(line.Track.Id); line.LiveAt = Stopwatch.GetTimestamp(); }
                 }
@@ -305,18 +391,23 @@ public sealed class EngineCore : ITrackSink, IDisposable
             (line.Translated, line.TranslatedFrom) = (text, (language, target));
             if (final && line.Source != text) return;
             if (!final) result = Segmenter.OpenEnd(text, result);
+            // Half a word may have no translation yet. What stands there is better than nothing.
+            if (!final && result.Length == 0) return;
             line.Stable = final ? result.Length : Segmenter.StablePrefix(line.Translation, result);
             line.Translation = result;
             line.Latency = (int)Stopwatch.GetElapsedTime(line.Stamp).TotalMilliseconds;
             if (final) line.Stage = CaptionStage.Final;
             Emit(line);
-            if (!final) return;
-            if (_quality != null)
-            {
-                PolishLater(line, text, language, target, result);
-            }
-            else Speak(line, result);
+            if (final && !line.Checking) Finish(line);
         }
+    }
+
+    /// <summary>A sentence nobody will change any more is rewritten where that is possible, and read out.</summary>
+    void Finish(Line line)
+    {
+        if (_quality == null) { Speak(line, line.Translation); return; }
+        PolishLater(line, line.Source, line.Language!, line.Settings.Target, line.Translation);
+        if (line.SecondFrom == (line.Source, line.Language!, line.Settings.Second!) && line.Second.Length > 0) PolishLater(line, line.Source, line.Language!, line.Settings.Second!, line.Second);
     }
 
     void PolishLater(Line line, string text, string language, string target, string draft)
@@ -345,14 +436,14 @@ public sealed class EngineCore : ITrackSink, IDisposable
             }
             if (!final && _finals.Count > 0) return;
         }
-        var result = line.SecondFrom == (text, language, target) && line.Second.Length > 0 ? line.Second : _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel);
+        var result = line.SecondFrom == (text, language, target) && line.Second.Length > 0 ? line.Second : _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel, _settings.Familiar);
         lock (_gate)
         {
             if (final && line.Source != text) return;
             line.SecondFrom = (text, language, target);
             line.Second = final ? result : Segmenter.OpenEnd(text, result);
             Emit(line);
-            if (final && _quality != null) PolishLater(line, text, language, target, result);
+            if (final && _quality != null && !line.Checking) PolishLater(line, text, language, target, result);
         }
     }
 
@@ -372,10 +463,12 @@ public sealed class EngineCore : ITrackSink, IDisposable
             }
             var (target, first) = (job.Target, job.Target == job.Line.Settings.Target);
             var t0 = Stopwatch.GetTimestamp();
-            var result = _quality!.Translate(job.Source, job.Language, target, _glossary.Match(job.Source, job.Language, target), job.Draft, _stop.Token);
+            var result = job.Draft;
+            var (plain, terms) = _glossary.Explain(job.Source, job.Language, target);
+            lock (_qualityUse) if (_quality is { } q) result = q.Translate(plain, job.Language, target, terms, job.Draft, _stop.Token, _settings.Familiar);
             var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
             _polishMs = _polishMs == 0 ? ms : _polishMs + (ms - _polishMs) * .1;
-            if (!Trustworthy(job.Source, job.Language, job.Draft, result, target)) result = job.Draft;
+            if (!Trustworthy(job.Source, job.Language, job.Draft, result, target, _letters)) result = job.Draft;
             lock (_gate)
             {
                 if (!first)
@@ -398,18 +491,21 @@ public sealed class EngineCore : ITrackSink, IDisposable
     }
 
     /// <summary>The small language model sometimes answers in another language or starts chatting; the plain translation then stays.</summary>
-    internal static bool Trustworthy(string source, string language, string draft, string result, string target)
+    internal static bool Trustworthy(string source, string language, string draft, string result, string target, TextLanguage letters)
     {
-        if (string.IsNullOrWhiteSpace(result) || result.Length > Math.Max(60, Math.Max(draft.Length, source.Length) * 5 / 2)) return false;
+        if (string.IsNullOrWhiteSpace(result) || Size(result) > Math.Max(60, Math.Max(Size(draft), Size(source)) * 5 / 2)) return false;
         if (source.Length > 12 && string.Equals(source, result, StringComparison.OrdinalIgnoreCase)) return false;
-        // Letters of the source language are left-overs, except in names that the plain translation kept too.
-        var foreign = !Languages.Cyrillic(target);
-        if (Foreign(result, foreign) > Foreign(draft, foreign)) return false;
-        var heard = LanguageGuess.Detect(result, new[] { target, language, "en" }.Distinct().ToList());
-        return heard == null || heard == target;
+        // Letters of another script are left-overs, except in names that the plain translation kept too.
+        if (Foreign(result, target) > Foreign(draft, target)) return false;
+        string[] among = [.. new[] { target, language, "en" }.Distinct()];
+        return letters.Judge(result, among) is not { } l || l[0] > -6 || letters.Judge(draft, among) is { } d && l[0] >= d[0];
     }
 
-    static int Foreign(string text, bool cyrillic) => text.Count(c => char.IsLetter(c) && c is >= '\u0400' and <= '\u04FF' == cyrillic);
+    /// <summary>A Chinese sign says more than a letter.</summary>
+    static int Size(string text) => text.Length + text.Count(Segmenter.Dense);
+
+    static int Foreign(string text, string target) => text.Count(c => char.IsLetter(c) && Script(c) != target switch { "ru" or "uk" => 1, "zh" or "ja" => 2, "ko" => 3, _ => 0 });
+    static int Script(char c) => c is >= '\u0400' and <= '\u04FF' ? 1 : Segmenter.Dense(c) ? 2 : c is >= '\uAC00' and <= '\uD7A3' ? 3 : 0;
 
     // ---- speech ------------------------------------------------------------------------------------------------------
 

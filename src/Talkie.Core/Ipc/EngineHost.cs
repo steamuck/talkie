@@ -33,16 +33,19 @@ public static class EngineHost
                 case Init init:
                     try
                     {
-                        engine = new EngineCore(Hardware.Choose(init.Settings), t => Send(new Progress(t)));
+                        engine = new EngineCore(Hardware.Choose(init.Settings), (done, total) => Send(new Progress(done, total)));
                         engine.CaptionReady += c => Send(new CaptionMessage(c));
                         engine.CaptionWithdrawn += (t, id) => Send(new Withdrawn(t, id));
                         engine.SpeakingChanged += (t, on) => Send(new Speaking(t, on));
                         engine.StatsReady += s => Send(new Stats(s));
-                        engine.Fault += t => Send(new Fault(t, false));
+                        engine.Fault += (trouble, detail) => Send(new Fault(trouble, detail, false));
                         engine.SpeechReady += (t, _, pcm, rate) => { try { wire.SendSpeech(t, rate, Pcm.ToShort(pcm)); } catch (IOException) { alive = false; } };
-                        Send(new Ready(engine.Profile, engine.ChunkMs));
+                        engine.Joined += () => Send(new Ready(engine.Report));
+                        Send(new Ready(engine.Report));
+                        engine.Complete();
                     }
-                    catch (Exception e) { Send(new Fault(e.Message, true)); }
+                    catch (EngineException e) { Send(new Fault(e.Trouble, e.Detail, true)); }
+                    catch (Exception e) { Send(new Fault(Trouble.Worker, e.Message, true)); }
                     break;
                 case Open o: engine?.OpenTrack(o.Track, o.Settings); break;
                 case Close c: engine?.CloseTrack(c.Track); break;

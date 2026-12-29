@@ -8,12 +8,13 @@ string Arg(string name, string fallback) { var i = Array.IndexOf(args, "--" + na
 var root = Arg("root", FindRoot());
 var gpu = int.Parse(Arg("gpu", "0"));
 if (int.TryParse(Arg("cores", ""), out var cores)) Process.GetCurrentProcess().ProcessorAffinity = (1 << cores) - 1;
+FullSpeed.Ask(!args.Contains("--crowded"));
 switch (args.FirstOrDefault())
 {
-    case "asr": Asr(); break;
     case "listen": Listen(); break;
     case "fetch": Fetch(); break;
     case "mt": Mt(); break;
+    case "grow": Grow(); break;
     case "idle": Idle(); break;
     case "tts": Tts(); break;
     case "detect": Detect(); break;
@@ -28,45 +29,26 @@ switch (args.FirstOrDefault())
     case "discord": new FakeDiscord(int.Parse(args[1]), int.Parse(args[2]), args.Contains("--no-pan"), Arg("device", "\0")).Run(args[3..].TakeWhile(a => !a.StartsWith("--")).ToArray()); break;
     case "play": Play(); break;
     case "devices": foreach (var d in Talkie.Audio.AudioDevices.Outputs()) Console.WriteLine($"out\t{d.Name}\t{d.Id}"); foreach (var d in Talkie.Audio.AudioDevices.Inputs()) Console.WriteLine($"in\t{d.Name}\t{d.Id}"); foreach (var a in Talkie.Audio.AudioDevices.Apps()) Console.WriteLine($"app  {a.Exe} | {a.Name} | {a.Pid} | {a.Active}"); break;
+    case "loud": Loud(); break;
+    case "familiar": Familiar(); break;
     case "sim": Sim(); break;
-    default: Console.WriteLine("asr DIR --lang tr-TR|auto --ctx 3 --gpu 0|-1 [--show]"); break;
+    case "card": CardLoad(); break;
+    case "room": Room(); break;
+    case "frames": Frames(); break;
+    case "ears": Talkie.Bench.Ears.Run(root, args, Arg); break;
+    default: Console.WriteLine("listen DIR | sim DIR... | detect DIR | mt FILE | ears DIR --model NAME ..., each with --level Auto|Light|Balanced|High|Max --graphics Auto|On|Off --polish Auto|On|Off"); break;
 }
 
-void Asr()
+// The settings the application would use, unless told otherwise.
+EngineSettings Settings(bool speech = false)
 {
-    NativeRuntime.Initialize(Path.Combine(root, "native"), gpu >= 0);
-    var t0 = Stopwatch.GetTimestamp();
-    using var model = new AsrModel(Arg("model", Path.Combine(root, "models", "asr.gguf")), gpu, int.Parse(Arg("ctx", "3")));
-    var files = Directory.GetFiles(args[1], "*.wav").Order().ToArray();
-    Console.WriteLine($"# load {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms, {NativeRuntime.LoadedFlavor}, chunk {model.ChunkSamples / 16} ms");
-    foreach (var lang in Arg("lang", "auto").Split(','))
-    {
-        double busy = 0, audio = 0; var steps = new List<double>(); var empty = 0;
-        for (var f = -1; f < files.Length; f++)
-        {
-            var x = Wav.Read(files[Math.Max(0, f)]);
-            var text = ""; string? detected = null; var partials = new List<string>();
-            using var stream = model.Open(lang);
-            for (var i = 0; i < x.Length; i += model.ChunkSamples)
-            {
-                var s = Stopwatch.GetTimestamp();
-                stream.Push(x.AsSpan(i, Math.Min(model.ChunkSamples, x.Length - i)));
-                while (stream.Next() is { } r) { text = r.Text; detected = r.Language ?? detected; partials.Add(text); }
-                if (f >= 0) steps.Add(Stopwatch.GetElapsedTime(s).TotalMilliseconds);
-            }
-            var e = Stopwatch.GetTimestamp();
-            stream.Finish();
-            while (stream.Next() is { } r) { text = r.Text; detected = r.Language ?? detected; if (r.IsFinal) break; }
-            if (f < 0) continue;
-            steps.Add(Stopwatch.GetElapsedTime(e).TotalMilliseconds);
-            audio += x.Length / 16000.0;
-            if (string.IsNullOrWhiteSpace(text)) empty++;
-            Console.WriteLine($"{lang}\t{Path.GetFileNameWithoutExtension(files[f])}\t{detected}\t{text}");
-            if (args.Contains("--show")) foreach (var p in partials) Console.WriteLine("    " + p);
-        }
-        busy = steps.Sum(); steps.Sort();
-        Console.WriteLine($"# {lang}: empty {empty}/{files.Length}, rtf x{audio * 1000 / busy:0.0}, step p50 {steps[steps.Count / 2]:0.0} ms p95 {steps[(int)(steps.Count * .95)]:0.0} ms");
-    }
+    var s = Hardware.Choose(new EngineSettings { Root = root, Level = Enum.Parse<PowerLevel>(Arg("level", "Auto")), Graphics = Enum.Parse<Extra>(Arg("graphics", gpu < 0 ? "Off" : "Auto")), Polish = Enum.Parse<Extra>(Arg("polish", "Auto")), Expected = Arg("expect", "tr,ru,en").Split(','), Speech = speech });
+    if (args.Contains("--no-check")) s = s with { CheckThreads = 0, Card = false };
+    if (args.Contains("--listen")) s = s with { ListenThreads = int.Parse(Arg("listen", "2")) };
+    if (args.Contains("--listeners")) s = s with { Pace = s.Pace with { Listeners = int.Parse(Arg("listeners", "2")) } };
+    if (args.Contains("--threads")) s = s with { TranslatorThreads = int.Parse(Arg("threads", "2")) };
+    if (args.Contains("--strong")) s = s with { Strong = Arg("strong", "1") == "1" };
+    return s;
 }
 
 // Downloads one model the way the first start does: fetch FOLDER TARGET
@@ -75,38 +57,44 @@ void Fetch()
     var store = new Talkie.Models.ModelStore(args[1]);
     var part = Talkie.Models.ModelStore.Parts.First(p => p.Target == args[2]);
     var t0 = Stopwatch.GetTimestamp();
-    store.Download(part, new Progress<(long, long, string)>(), default).Wait();
-    Console.WriteLine($"{part.Name}: complete {store.Has(part)}, {Stopwatch.GetElapsedTime(t0).TotalSeconds:0} s");
+    store.Download(part, new Progress<Talkie.Models.DownloadState>(), default).Wait();
+    Console.WriteLine($"{part.Target}: complete {store.Has(part)}, {Stopwatch.GetElapsedTime(t0).TotalSeconds:0} s");
 }
 
 // The recognisers as the engine uses them, on recordings of single sentences: listen DIR [--lang tr] [--usual tr] [--expect tr,ru,en] [--part 0/3]
 void Listen()
 {
-    using var ears = new Recognizer(new EngineSettings { Root = root, AsrGpu = gpu, Expected = Arg("expect", "tr,ru,en").Split(','), ListenThreads = int.Parse(Arg("threads", "1")) });
+    using var ears = new Recognizer(Settings());
     var process = Process.GetCurrentProcess();
     var (cpu, audio, ms, n) = (process.TotalProcessorTime, 0.0, 0.0, 0);
     var tags = new Dictionary<string, int>();
     var last = new List<double>();
+    var firsts = new List<double>();
+    var changes = 0;
     var part = Arg("part", "0/1").Split('/').Select(int.Parse).ToArray();
     foreach (var file in Directory.GetFiles(args[1], "*.wav").Order().Where((_, i) => i % part[1] == part[0]))
     {
-        var x = Wav.Read(file);
+        var x = Ears.Trim(Wav.Read(file));
         using var stream = ears.Open(args.Contains("--lang") ? Arg("lang", "tr") : null, args.Contains("--usual") ? Arg("usual", "tr") : null);
         AsrResult result = default;
-        void Take() { while (stream.Next() is { } r) { result = r; if (args.Contains("--show")) Console.WriteLine($"    {r.Language} {r.Sure:0.00} {r.Fixed,3} {r.Text}"); if (r.IsFinal) break; } }
+        double at = 0, first = -1; var flips = 0;
+        void Take() { while (stream.Next() is { } r) { if (r.Text.Length > 0) { if (first < 0) first = at; else if (r.Language != result.Language) flips++; } result = r; if (args.Contains("--show")) Console.WriteLine($"    {r.Language} {r.Sure:0.00} {r.Fixed,3} {r.Text}"); if (r.IsFinal) break; } }
         var t0 = Stopwatch.GetTimestamp();
-        for (var i = 0; i + 512 <= x.Length; i += 512) { stream.Push(x.AsSpan(i, 512)); Take(); }
+        for (var i = 0; i + 512 <= x.Length; i += 512) { stream.Push(x.AsSpan(i, 512)); at = (i + 512) / 16000.0; Take(); }
         var t1 = Stopwatch.GetTimestamp();
         stream.Finish();
         Take();
         last.Add(Stopwatch.GetElapsedTime(t1).TotalMilliseconds);
         ms += Stopwatch.GetElapsedTime(t0).TotalMilliseconds; audio += x.Length / 16000.0; n++;
         tags[result.Language ?? "-"] = tags.GetValueOrDefault(result.Language ?? "-") + 1;
+        if (first >= 0) firsts.Add(first);
+        changes += flips;
         Console.WriteLine($"{result.Language}\t{Path.GetFileNameWithoutExtension(file)}\t{result.Sure:0.00}\t{result.Text}");
     }
     process.Refresh();
+    firsts.Sort();
     last.Sort();
-    Console.WriteLine($"# {string.Join(" ", tags.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value}"))}; load {ears.Load:0.000}; end of sentence {last[last.Count / 2]:0} ms (90 % {last[last.Count * 9 / 10]:0}); real time x{audio * 1000 / ms:0}; {(process.TotalProcessorTime - cpu).TotalSeconds / audio * 100:0} % of one core per second of speech; {process.PeakWorkingSet64 >> 20} MB");
+    Console.WriteLine($"# {string.Join(" ", tags.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value}"))}; load {ears.Load:0.000}; first words {firsts[firsts.Count / 2]:0.0} s into the clip (90 % {firsts[firsts.Count * 9 / 10]:0.0}), language changed {changes} times; end of sentence {last[last.Count / 2]:0} ms (90 % {last[last.Count * 9 / 10]:0}); real time x{audio * 1000 / ms:0}; {(process.TotalProcessorTime - cpu).TotalSeconds / audio * 100:0} % of one core per second of speech; {process.PeakWorkingSet64 >> 20} MB");
 }
 
 void Mt()
@@ -114,7 +102,7 @@ void Mt()
     NativeRuntime.Initialize(Path.Combine(root, "native"), gpu >= 0);
     var glossary = Glossary.Load(Path.Combine(root, "assets", "glossary.json"));
     var t0 = Stopwatch.GetTimestamp();
-    using var fast = new FastTranslator(Path.Combine(root, "models", "fast"), int.Parse(Arg("threads", "2")));
+    using var fast = new FastTranslator(Path.Combine(root, "models", "fast"), Path.Combine(root, "assets", "words.bin"), int.Parse(Arg("threads", "2"))) { Foresight = int.Parse(Arg("foresight", "4")), Loyalty = float.Parse(Arg("loyalty", "1.5"), System.Globalization.CultureInfo.InvariantCulture), Nearness = float.Parse(Arg("near", "2"), System.Globalization.CultureInfo.InvariantCulture), Likeness = float.Parse(Arg("like", "4"), System.Globalization.CultureInfo.InvariantCulture) };
     Console.WriteLine($"# fast load {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms"); t0 = Stopwatch.GetTimestamp();
     using var quality = args.Contains("--nq") ? null : new QualityTranslator(Path.Combine(root, "models", "quality.gguf"), gpu, 6);
     Console.WriteLine($"# quality load {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms; {string.Join(", ", GpuInfo.List())}");
@@ -124,13 +112,127 @@ void Mt()
         var p = line.Split('|', 3);
         t0 = Stopwatch.GetTimestamp(); var a = fast.Translate(p[2], p[0], p[1]); var ta = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         t0 = Stopwatch.GetTimestamp(); var b = fast.Translate(glossary.ToPlain(p[2], p[0]), p[0], p[1]); var tb = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        var terms = glossary.Match(p[2], p[0], p[1]);
-        t0 = Stopwatch.GetTimestamp(); var c = quality?.Translate(p[2], p[0], p[1], terms, b) ?? ""; var tc = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        var (plain, terms) = args.Contains("--said") ? (p[2], glossary.Match(p[2], p[0], p[1])) : glossary.Explain(p[2], p[0], p[1]);
+        t0 = Stopwatch.GetTimestamp(); var c = quality?.Translate(plain, p[0], p[1], terms, b) ?? ""; var tc = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (n++ > 0) { tf += tb; tq += tc; }
         Console.WriteLine($"{p[0]}>{p[1]} {p[2]}\n   fast  {a} [{ta:0}]" + (b != a ? $"\n   plain {b} [{tb:0}]" : "") + $"\n   gemma {c} [{tc:0}]" + (terms.Count > 0 ? "  {" + string.Join("; ", terms) + "}" : ""));
     }
     Console.WriteLine($"# mean fast {tf / (n - 1):0} ms, quality {tq / (n - 1):0} ms");
     if (args.Contains("--hold")) { Console.WriteLine("HOLD"); Thread.Sleep(6000); }
+}
+
+/// familiar FILE: what the step from "siz" to "sen" makes of Turkish sentences, what the slang list makes of them, and what is taken for a broken word.
+void Familiar()
+{
+    var glossary = Glossary.Load(Path.Combine(root, "assets", "glossary.json"));
+    var language = Arg("language", "tr");
+    foreach (var l in File.ReadLines(args[1]))
+    {
+        if (language == "tr" && Address.Familiar(l, "", "en") is var f && f != l) Console.WriteLine($"sen\t{l}\t{f}");
+        else if (glossary.ToPlain(l, language) is var p && p != l) Console.WriteLine($"plain\t{l}\t{p}");
+        if (language == "tr" && Address.Repaired(l) is var r && r != l) Console.WriteLine($"repaired\t{l}\t{r}");
+    }
+}
+
+/// loud PID SECONDS: which outputs a program plays on, how loud it gets there and for how long.
+void Loud()
+{
+    using var all = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+    var (peak, heard) = (new Dictionary<string, float>(), new Dictionary<string, int>());
+    for (var end = Environment.TickCount64 + int.Parse(args[2]) * 1000; Environment.TickCount64 < end; Thread.Sleep(50))
+        foreach (var d in all.EnumerateAudioEndPoints(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.DeviceState.Active))
+        {
+            d.AudioSessionManager.RefreshSessions();
+            var sessions = d.AudioSessionManager.Sessions;
+            for (var i = 0; i < sessions.Count; i++)
+                if (sessions[i].GetProcessID == uint.Parse(args[1]) && sessions[i].AudioMeterInformation.MasterPeakValue is > .001f and var v)
+                    (peak[d.FriendlyName], heard[d.FriendlyName]) = (Math.Max(v, peak.GetValueOrDefault(d.FriendlyName)), heard.GetValueOrDefault(d.FriendlyName) + 1);
+        }
+    foreach (var (d, v) in peak) Console.WriteLine($"{d}: peak {v:0.000}, {heard[d] * .05:0.0} s with sound");
+    if (peak.Count == 0) Console.WriteLine("silent everywhere");
+}
+
+// Behaves like a game that needs the processor: threads that share the work of every picture. frames [--workers n --ms per picture and thread --seconds n]
+void Frames()
+{
+    int workers = int.Parse(Arg("workers", "6")), seconds = int.Parse(Arg("seconds", "20"));
+    double ms = double.Parse(Arg("ms", "6"), System.Globalization.CultureInfo.InvariantCulture), x = 1;
+    static double Work(long n) { double v = 1; for (var i = 0L; i < n; i++) v = v * 1.0000001 + 1e-9; return v; }
+    Work(1 << 24);
+    var t0 = Stopwatch.GetTimestamp(); Work(1 << 26);
+    var steps = (long)((1 << 26) / Stopwatch.GetElapsedTime(t0).TotalMilliseconds * ms);
+    var times = new List<double>();
+    using var barrier = new Barrier(workers, _ => { times.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds); t0 = Stopwatch.GetTimestamp(); });
+    var end = Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency;
+    var over = false;
+    var threads = Enumerable.Range(0, workers).Select(_ => new Thread(() => { while (!over) { x += Work(steps); if (Stopwatch.GetTimestamp() > end) over = true; barrier.SignalAndWait(); } })).ToArray();
+    t0 = Stopwatch.GetTimestamp();
+    foreach (var t in threads) t.Start();
+    foreach (var t in threads) if (!t.Join((seconds + 5) * 1000)) break;
+    times.RemoveAt(0); times.Sort();
+    Console.WriteLine($"{workers} threads: {1000 / times.Average():0} pictures/s, p50 {times[times.Count / 2]:0.0} p95 {times[times.Count * 95 / 100]:0.0} p99 {times[times.Count * 99 / 100]:0.0} ms");
+    Environment.Exit(0);
+}
+
+// Sentences that grow word by word, as they do while somebody speaks: grow FILE.json [--threads n --foresight 0,4 --loyalty 0,1.5 --step 2 --part 1/4 --out PREFIX]
+void Grow()
+{
+    NativeRuntime.Initialize(Path.Combine(root, "native"), false);
+    var glossary = Glossary.Load(Path.Combine(root, "assets", "glossary.json"));
+    var sets = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[1])).RootElement;
+    int[] part = [.. Arg("part", "1/1").Split('/').Select(int.Parse)], foresights = [.. Arg("foresight", "4").Split(',').Select(int.Parse)];
+    var step = int.Parse(Arg("step", "2"));
+    // One after the other on the same sentence, so that whatever else the computer does meets all of them.
+    float[] loyalties = [.. Arg("loyalty", "1.5").Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture))];
+    var ways = foresights.SelectMany(f => loyalties.Select(l => (f, l))).Select(x => (Fast: new FastTranslator(Path.Combine(root, "models", "fast"), Path.Combine(root, "assets", "words.bin"), int.Parse(Arg("threads", "2"))) { Foresight = x.f, Loyalty = x.l, Nearness = float.Parse(Arg("near", "2"), System.Globalization.CultureInfo.InvariantCulture), Likeness = float.Parse(Arg("like", "4"), System.Globalization.CultureInfo.InvariantCulture) }, Live: new List<double>(), Final: new List<double>())).ToArray();
+    var results = ways.Select(_ => new Dictionary<string, List<string>>()).ToArray();
+    var (erased, written, shown) = (new long[ways.Length], new long[ways.Length], new string[ways.Length]);
+    foreach (var w in ways) w.Fast.Translate("Hello", "en", "tr");
+    int number = 0, other = 0, all = 0;
+    foreach (var set in sets.EnumerateObject())
+    {
+        var (from, to) = (set.Name.Split('>')[0], set.Name.Split('>')[1]);
+        if (!Languages.All.Any(l => l.Code == from) || !Languages.All.Any(l => l.Code == to)) continue;
+        foreach (var line in set.Value.EnumerateArray())
+        {
+            if (number++ % part[1] != part[0] - 1) continue;
+            var text = line.ValueKind == System.Text.Json.JsonValueKind.Array ? line[0].GetString()! : line.GetString()!;
+            var cuts = Languages.Unspaced(from) ? [.. Enumerable.Range(1, text.Length / 4).Select(i => i * 4)] : text.Select((c, i) => (c, i)).Where(x => x.c == ' ').Select(x => x.i).ToArray();
+            cuts = [.. cuts.Where((_, i) => i % step == step - 1).Append(text.Length).Distinct()];
+            foreach (var cut in cuts)
+            {
+                var t = cut == text.Length ? text : text[..cut].TrimEnd('.', ',', '!', '?', '。', '、', '，', '？', '！');
+                var first = "";
+                for (var way = 0; way < ways.Length; way++)
+                {
+                    var (fast, live, final) = ways[way];
+                    var t0 = Stopwatch.GetTimestamp();
+                    var result = fast.Translate(glossary.ToPlain(t, from), from, to);
+                    (cut == text.Length ? final : live).Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                    if (first == "") first = result;
+                    // How much of what the reader has already seen is taken back?
+                    var visible = cut == text.Length ? result : Segmenter.OpenEnd(t, result);
+                    if (cut == cuts[0]) shown[way] = "";
+                    erased[way] += shown[way].Length - shown[way].AsSpan().CommonPrefixLength(visible);
+                    shown[way] = visible;
+                    if (cut == text.Length) { written[way] += visible.Length; if (!results[way].TryGetValue(set.Name, out var l)) results[way][set.Name] = l = []; l.Add(result); }
+                    if (args.Contains("--dump")) File.AppendAllText(Arg("dump", ""), System.Text.Json.JsonSerializer.Serialize(new[] { set.Name, text, t, result }) + "\n");
+                    all++;
+                    if (first == result) continue;
+                    other++;
+                    if (args.Contains("--show")) Console.WriteLine($"{set.Name} {t}\n   {first}\n   {result}");
+                }
+            }
+        }
+    }
+    for (var i = 0; i < ways.Length; i++)
+    {
+        var (_, live, final) = ways[i];
+        live.Sort(); final.Sort();
+        if (args.Contains("--out")) File.WriteAllText(Arg("out", "") + i + ".json", System.Text.Json.JsonSerializer.Serialize(results[i]));
+        Console.WriteLine($"# foresight {ways[i].Fast.Foresight} loyalty {ways[i].Fast.Loyalty}: taken back {100.0 * erased[i] / written[i]:0} %; live n {live.Count} mean {live.Average():0} p50 {live[live.Count / 2]:0} p95 {live[live.Count * 95 / 100]:0} ms; final n {final.Count} mean {final.Average():0} p50 {final[final.Count / 2]:0} p95 {final[final.Count * 95 / 100]:0} ms");
+    }
+    Console.WriteLine($"# {other} of {all} are not like the first; {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB for {ways.Length} translators");
 }
 
 static void Threads()
@@ -140,9 +242,39 @@ static void Threads()
     foreach (var t in Process.GetCurrentProcess().Threads.Cast<ProcessThread>())
         if (before.TryGetValue(t.Id, out var b) && (t.TotalProcessorTime - b).TotalMilliseconds > 50)
         {
-            var m = Process.GetCurrentProcess().Modules.Cast<ProcessModule>().FirstOrDefault(m => t.StartAddress >= m.BaseAddress && t.StartAddress < m.BaseAddress + m.ModuleMemorySize);
-            Console.WriteLine($"   busy thread {t.Id}: {(t.TotalProcessorTime - b).TotalMilliseconds:0} ms/s, start {m?.ModuleName}+{t.StartAddress - (m?.BaseAddress ?? 0):x}");
+            var start = ThreadStart.Of(t.Id);
+            var m = Process.GetCurrentProcess().Modules.Cast<ProcessModule>().FirstOrDefault(m => start >= m.BaseAddress && start < m.BaseAddress + m.ModuleMemorySize);
+            Console.WriteLine($"   busy thread {t.Id}: {(t.TotalProcessorTime - b).TotalMilliseconds:0} ms/s, start {m?.ModuleName}+{start - (m?.BaseAddress ?? 0):x}");
         }
+}
+
+// Whether the listener on the graphics card leaves the processor alone after its work: card FOLDER
+void CardLoad()
+{
+    NativeRuntime.Initialize(Path.Combine(root, "native"), true);
+    var files = Directory.GetFiles(args[1], "*.wav").Order().Take(int.Parse(Arg("take", "6"))).ToArray();
+    var t0 = Stopwatch.GetTimestamp();
+    using var ear = new CardEar(Path.Combine(root, "models", "asr-big.gguf"));
+    Console.WriteLine($"loaded {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms"); Threads();
+    foreach (var f in files) { t0 = Stopwatch.GetTimestamp(); var text = ear.Hear(Wav.Read(f), Arg("lang", "en")); Console.WriteLine($"{Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms {text}"); }
+    // Like in a call: something to hear every now and then, and a look at the processor in between.
+    for (var i = 0; i < int.Parse(Arg("seconds", "20")); i++)
+    {
+        if (i % 3 == 0) ear.Hear(Wav.Read(files[i / 3 % files.Length]), Arg("lang", "en"));
+        Console.Write($"{i,3} s "); Threads(); Console.WriteLine();
+    }
+}
+
+// What the graphics card says about its memory while other programs come and go: room [--quality]
+void Room()
+{
+    NativeRuntime.Initialize(Path.Combine(root, "native"), true);
+    using var usage = new CardUsage();
+    void Say(string what) { var t1 = Stopwatch.GetTimestamp(); var used = usage.Read(); var ms = Stopwatch.GetElapsedTime(t1).TotalMilliseconds; Console.WriteLine($"{what}: {string.Join(", ", GpuInfo.List().Select(g => $"for us free {g.FreeBytes >> 20} of {g.TotalBytes >> 20} MB"))}, all programs use {used >> 20} MB ({ms:0.0} ms)"); }
+    Say("start");
+    using var q = args.Contains("--quality") ? new QualityTranslator(Path.Combine(root, "models", "quality.gguf"), 0, 4) : null;
+    using var ear = args.Contains("--ear") ? new CardEar(Path.Combine(root, "models", "asr-big.gguf")) : null;
+    for (var i = 0; i < int.Parse(Arg("seconds", "20")) * 2; i++) { Say($"{i / 2.0,5:0.0} s"); Thread.Sleep(500); if (i % 4 == 0) { var t0 = Stopwatch.GetTimestamp(); q?.Translate("Merhaba, nasılsın?", "tr", "en", [], "Hello, how are you?"); Console.Write($"[{Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms] "); } }
 }
 
 // CPU use after a model has run once and memory taken by each part.
@@ -153,11 +285,9 @@ void Idle()
     NativeRuntime.Initialize(Path.Combine(root, "native"), gpu >= 0);
     Report("start");
     Console.WriteLine(string.Join(", ", GpuInfo.List())); Report("backends");
-    if (args.Contains("--asr"))
+    if (args.Contains("--ears"))
     {
-        var model = new AsrModel(Path.Combine(root, "models", "asr.gguf"), gpu, 3); Report("asr loaded");
-        var streams = new List<AsrStream>();
-        for (var i = 0; i < 3; i++) { var s = model.Open("tr-TR"); s.Push(new float[16000]); while (s.Next() != null) { } streams.Add(s); Report("stream " + i); }
+        using var ears = new Recognizer(Settings()); Report("ears loaded");
     }
     if (args.Contains("--quality"))
     {
@@ -168,7 +298,7 @@ void Idle()
     }
     if (args.Contains("--fast"))
     {
-        var f = new FastTranslator(Path.Combine(root, "models", "fast"), 2); f.Translate("Nasılsın, iyi misin?", "tr", "en"); Report("fast used"); Threads();
+        var f = new FastTranslator(Path.Combine(root, "models", "fast"), Path.Combine(root, "assets", "words.bin"), 2); f.Translate("Nasılsın, iyi misin?", "tr", "en"); Report("fast used"); Threads();
     }
 }
 
@@ -198,7 +328,7 @@ void Tts()
 // Every clip is a brand-new speaker with unknown language. Fed faster than real time; reports the language of the first caption.
 void Detect()
 {
-    using var engine = new EngineCore(new EngineSettings { Root = root, AsrGpu = gpu, TranslatorThreads = 2, Expected = Arg("expect", "tr,ru,en").Split(',') });
+    using var engine = new EngineCore(Settings());
     var files = Directory.GetFiles(args[1], "*.wav").Order().ToArray(); var seen = new System.Collections.Concurrent.ConcurrentDictionary<int, string>();
     var lines = new SortedDictionary<long, string>();
     engine.CaptionReady += c =>
@@ -279,7 +409,7 @@ void Call()
     var slots = new Dictionary<ulong, ulong>(); var named = new List<long>(); var opened = new Dictionary<ulong, long>(); var next = 1000UL; call.Named += (slot, user) => { lock (sync) { var ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); if (user == 0) { slots[slot] = ++next; names[next] = "..."; opened[slot] = ms; } else { names[slots[slot]] = names[user]; named.Add(ms - opened[slot]); } } };
     call.VoiceReceived += (u, pcm) => { if (Talkie.Discord.VoiceRouter.IsSlot(u)) lock (sync) u = slots[u]; var loud = false; foreach (var x in pcm) loud |= Math.Abs((int)x) > 300; if (loud) lock (sync) got.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), u)); };
     var cpu = self.TotalProcessorTime; call.Start(); var advice = ""; var modes = new List<(long T, bool Live)>();
-    for (var i = 0; i < seconds * 10; i++) { Thread.Sleep(100); if (call.Advice != advice) { advice = call.Advice; modes.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), advice == null)); Console.WriteLine($"{At()} {(advice == null ? "signs" : "by voice")}"); } }
+    for (var i = 0; i < seconds * 10; i++) { Thread.Sleep(100); if (call.Advice?.ToString() != advice) { advice = call.Advice?.ToString(); modes.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), advice == null)); Console.WriteLine($"{At()} {(advice == null ? "signs" : "by voice")}"); } }
     self.Refresh(); var used = (self.TotalProcessorTime - cpu).TotalSeconds / seconds * 100; call.DisposeAsync().AsTask().Wait();
     // A turn owns everything delivered from its start until half a second after its end (words wait while a voice is checked).
     var turns = File.ReadAllLines(truthFile).Select(l => System.Text.Json.Nodes.JsonNode.Parse(l)!).Where(n => n["t"] != null).Select(n => (T: (long)n["t"]!, Who: (string)n["who"]!, Ms: (double)n["sec"]! * 1000)).ToList();
@@ -410,15 +540,18 @@ void Sim()
 {
     var process = Process.GetCurrentProcess();
     var t0 = Stopwatch.GetTimestamp();
-    using var engine = new EngineCore(args.Contains("--auto") ? Hardware.Choose(new EngineSettings { Root = root, Device = gpu < 0 ? DeviceChoice.Cpu : DeviceChoice.Auto }) : new EngineSettings
-    {
-        Root = root, AsrGpu = gpu, QualityGpu = args.Contains("--polish") ? 0 : -1, RightContext = int.Parse(Arg("ctx", "3")),
-        TranslatorThreads = int.Parse(Arg("threads", "2")), ListenThreads = int.Parse(Arg("listen", "1")), Listeners = int.Parse(Arg("listeners", "3")), Speech = args.Contains("--speak"),
-    }, m => { process.Refresh(); Console.WriteLine($"# {Stopwatch.GetElapsedTime(t0).TotalMilliseconds,6:0} ms {m} (private {process.PrivateMemorySize64 >> 20} MB, working {process.WorkingSet64 >> 20} MB)"); });
-    Console.WriteLine($"# ready {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms: {engine.Profile}");
+    var settings = Settings(args.Contains("--speak"));
+    Console.WriteLine($"# {settings.Level}: {settings.Pace}, listen {settings.ListenThreads}, check {settings.CheckThreads}, translate {settings.TranslatorThreads}, strong {settings.Strong}, card {settings.Card}, polish {settings.QualityGpu}");
+    using var engine = new EngineCore(settings, (done, total) => { process.Refresh(); Console.WriteLine($"# {Stopwatch.GetElapsedTime(t0).TotalMilliseconds,6:0} ms {done}/{total} (private {process.PrivateMemorySize64 >> 20} MB, working {process.WorkingSet64 >> 20} MB)"); });
+    if (args.Contains("--crowded") || args.Contains("--hurry")) FullSpeed.Ask(args.Contains("--hurry"));
+    Console.WriteLine($"# ready {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms: {engine.Report}");
+    engine.Joined += () => Console.WriteLine($"# joined {Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms: {engine.Report}");
+    engine.Complete();
+    // With --late the speakers do not wait for the helpers either.
+    if (!args.Contains("--late")) for (var i = 0; i < 400 && (settings.Card && !engine.Report.Card || settings.QualityGpu >= 0 && !engine.Report.Polish || settings.CheckThreads > 0 && settings.Expected.Contains("tr") && !engine.Report.TurkishCheck); i++) Thread.Sleep(100);
     var cpuMark = process.TotalProcessorTime; var sync = new object(); var latency = new Dictionary<CaptionStage, List<int>>(); long start = Stopwatch.GetTimestamp(); var updates = 0;
     double load = 0, loads = 0, backlog = 0;
-    engine.Fault += m => Console.WriteLine("FAULT " + m);
+    engine.Fault += (trouble, detail) => Console.WriteLine($"FAULT {trouble} {detail}");
     if (args.Contains("--stats")) engine.StatsReady += s => { process.Refresh(); Console.WriteLine($"{Stopwatch.GetElapsedTime(start).TotalSeconds,6:0.0} stats asr {s.AsrLoad * 100:0} % backlog {s.BacklogMs:0} ms mt {s.TranslateMs:0} polish {s.PolishMs:0} cpu {(process.TotalProcessorTime - cpuMark).TotalMilliseconds / 10:0} % of core"); cpuMark = process.TotalProcessorTime; };
     engine.StatsReady += s => { load += s.AsrLoad; loads++; backlog = Math.Max(backlog, s.BacklogMs); };
     engine.SpeechReady += (t, id, pcm, rate) => Console.WriteLine($"  speech track {t} #{id} {pcm.Length / (double)rate:0.0} s");
@@ -461,4 +594,21 @@ static string FindRoot()
     var d = new DirectoryInfo(AppContext.BaseDirectory);
     while (d != null && !Directory.Exists(Path.Combine(d.FullName, "native"))) d = d.Parent;
     return d?.FullName ?? Environment.CurrentDirectory;
+}
+
+static partial class ThreadStart
+{
+    [System.Runtime.InteropServices.LibraryImport("kernel32")] private static partial nint OpenThread(uint access, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool inherit, int id);
+    [System.Runtime.InteropServices.LibraryImport("kernel32")] [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] private static partial bool CloseHandle(nint handle);
+    [System.Runtime.InteropServices.LibraryImport("ntdll")] private static partial int NtQueryInformationThread(nint thread, int kind, out nint value, int size, nint length);
+
+    /// <summary>Address at which a thread of this process began.</summary>
+    public static nint Of(int id)
+    {
+        var h = OpenThread(0x40, false, id);
+        if (h == 0) return 0;
+        var ok = NtQueryInformationThread(h, 9, out var address, nint.Size, 0) >= 0;
+        CloseHandle(h);
+        return ok ? address : 0;
+    }
 }

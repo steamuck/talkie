@@ -7,7 +7,7 @@ public delegate void VoiceHandler(ulong user, ReadOnlySpan<short> pcm);
 /// <summary>Tells who is in the user's Discord call and delivers every person's voice separately, 16 kHz mono.</summary>
 public interface IDiscordSource : IAsyncDisposable
 {
-    event Action<DiscordPhase, string>? PhaseChanged;
+    event Action<DiscordPhase, Phrase>? PhaseChanged;
     /// <summary>Name of the call, or null after leaving it.</summary>
     event Action<string?>? RoomChanged;
     event Action<Member>? MemberJoined;
@@ -26,6 +26,6 @@ public interface IDiscordSource : IAsyncDisposable
     event VoiceHandler? VoiceReceived;
 
     /// <summary>What the user should know about the quality right now, if anything.</summary>
-    string? Advice { get; }
+    Phrase? Advice { get; }
     void Start(Task? after = null);
 }

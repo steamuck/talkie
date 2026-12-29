@@ -13,7 +13,7 @@ public sealed class SpeechPlayer(string? deviceId) : IDisposable
     bool _disposed;
 
     public float Volume { get; set; } = 1;
-    public event Action<string>? Failed;
+    public event Action<Phrase>? Failed;
 
     sealed class Voice(int rate) : IWaveProvider
     {
@@ -67,7 +67,7 @@ public sealed class SpeechPlayer(string? deviceId) : IDisposable
             catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException or NotSupportedException)
             {
                 _voice = null;
-                Failed?.Invoke("Ses çıkışı açılamadı: " + e.Message);
+                Failed?.Invoke(new("audio.output", e.Message));
             }
         }
     }

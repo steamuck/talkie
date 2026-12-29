@@ -1,55 +1,569 @@
 [
-  // Her satır bir kavram: ilk yazılış o dilde tercih edilen karşılıktır, sondaki * ekleri de yakalar.
-  // "plain", hızlı çevirmene verilmeden önce argonun yerine konan sade karşılıktır.
-  { "tr": ["medkit*", "ilk yardım kiti*", "can kiti*"], "en": ["medkit*", "med kit*"], "ru": ["аптечк*", "хилк*"], "plain": { "tr": "ilk yardım çantası", "en": "first aid kit" } },
-  { "tr": ["canım az", "canım düşük", "canım bitti", "canım yok"], "en": ["I'm low", "low hp", "low health"], "ru": ["у меня мало хп", "мало хп", "я лоу"], "plain": { "tr": "sağlığım çok az", "en": "my health is low", "ru": "у меня мало здоровья" } },
-  { "tr": ["tek mermilik canı kaldı", "tek mermilik", "tek atımlık"], "en": ["he's one shot", "one shot", "he's one"], "ru": ["он ваншотный", "ваншотн*", "он ваншот"], "plain": { "tr": "neredeyse ölü", "en": "he is almost dead", "ru": "он почти мёртв" } },
-  { "tr": ["üstüne git", "üzerine git", "pushla*"], "en": ["push him", "push them", "push"], "ru": ["пушь", "пуш*", "запуш*"], "plain": { "tr": "üstüne git", "en": "attack", "ru": "атакуй" } },
-  { "tr": ["şarjör değiştiriyorum", "mermi değiştiriyorum"], "en": ["I'm reloading", "reloading"], "ru": ["перезаряжаюсь", "я на перезарядке"], "plain": { "ru": "меняю магазин", "en": "I am changing my magazine" } },
-  { "tr": ["beni kolla", "beni koru"], "en": ["cover me"], "ru": ["прикрой меня", "прикройте меня", "прикрой"] },
-  { "tr": ["lag giriyor", "lag var", "lag*", "kasıyor"], "en": ["it's lagging", "lagging", "lags", "laggy"], "ru": ["лагает", "лаги", "лаг*"], "plain": { "ru": "интернет тормозит", "en": "the connection is slow", "tr": "bağlantı takılıyor" } },
-  { "tr": ["ping'im", "ping*"], "en": ["ping*"], "ru": ["пинг*"] },
-  { "tr": ["AFK"], "en": ["AFK", "away from keyboard"], "ru": ["афк", "АФК"], "plain": { "ru": "отошёл от компьютера", "en": "away from the keyboard", "tr": "bilgisayar başında değil" } },
-  { "tr": ["B'ye", "b'ye", "b ye"], "en": ["to B", "go B"], "ru": ["на б", "на Б", "на бэ"], "plain": { "ru": "на точку Б" } },
-  { "tr": ["A'ya", "a'ya"], "en": ["to A", "go A"], "ru": ["на а", "на А"], "plain": { "ru": "на точку А" } },
-  { "tr": ["orta*", "mid"], "en": ["mid"], "ru": ["мид*", "миду"], "plain": { "en": "the middle", "ru": "центр" } },
-  { "tr": ["rotasyon yap", "rotasyon*", "rotate*"], "en": ["rotate*", "rotating", "rotation"], "ru": ["ротируй*", "ротаци*", "перетяжк*"], "plain": { "en": "change position", "ru": "меняй позицию" } },
-  { "tr": ["bilgi vermeyi", "bilgi verdiğini", "bilgi*"], "en": ["callouts", "callout"], "ru": ["коллауты", "коллаут*", "инфу", "инфа"], "plain": { "en": "team instructions" } },
-  { "tr": ["alırız", "kazanırız"], "en": ["we'll win", "we got this"], "ru": ["затащим", "затащ*", "вытащим"], "plain": { "ru": "выиграем" } },
-  { "tr": ["taşıyor", "taşıdı", "carryl*"], "en": ["carrying", "carried", "carry"], "ru": ["тащит", "керрит", "тащишь"] },
-  { "tr": ["hile kullanıyor", "hile*", "hileci*"], "en": ["cheating", "hacking", "cheater*", "hacker*"], "ru": ["читерит", "читер*", "с читами"], "plain": { "ru": "жульничает в игре" } },
-  { "tr": ["destek*", "sup"], "en": ["support"], "ru": ["сап*", "саппорт*"] },
-  { "tr": ["ulti*"], "en": ["ult*", "ultimate"], "ru": ["ульт*"], "plain": { "tr": "özel yeteneğim", "en": "ultimate ability", "ru": "ультимейт" } },
-  { "tr": ["ganimet*", "loot*"], "en": ["loot*"], "ru": ["лут*"], "plain": { "ru": "добычу", "tr": "ganimet" } },
-  { "tr": ["keskin nişancı*", "sniper*"], "en": ["sniper*"], "ru": ["снайпер*", "снайп*"] },
-  { "tr": ["bomba*", "el bombası*"], "en": ["grenade*", "nade*"], "ru": ["гранат*"], "plain": { "en": "grenade" } },
-  { "tr": ["flaş*"], "en": ["flash*", "flashbang*"], "ru": ["флешк*", "флэшк*"], "plain": { "en": "flash grenade", "ru": "световую гранату" } },
-  { "tr": ["duman*", "sis*"], "en": ["smoke*"], "ru": ["смок*", "дым*"], "plain": { "ru": "дымовую гранату" } },
-  { "tr": ["kafadan vurdum", "kafadan*", "headshot*"], "en": ["headshot*"], "ru": ["хедшот*", "в голову"] },
-  { "tr": ["kampçı*", "kamp yapıyor*"], "en": ["camping", "camper*"], "ru": ["кемпер*", "кемпит"], "plain": { "en": "hiding in one spot", "ru": "сидит в засаде", "tr": "bir yerde saklanıp bekliyor" } },
-  { "tr": ["arkadan geldi", "flank*", "arkadan dolaş*"], "en": ["flank*"], "ru": ["фланг*", "с фланга"], "plain": { "en": "go around behind them" } },
-  { "tr": ["çömel"], "en": ["crouch"], "ru": ["присядь", "сядь"] },
-  { "tr": ["canlandır*", "kaldır beni"], "en": ["revive me", "res me", "revive*"], "ru": ["подними меня", "ресни*", "подними"], "plain": { "tr": "beni canlandır", "en": "revive me", "ru": "воскреси меня" } },
-  { "tr": ["düştüm"], "en": ["I'm down", "I'm knocked"], "ru": ["я упал", "я лежу", "меня нокнули"], "plain": { "en": "I am badly wounded", "ru": "я ранен" } },
-  { "tr": ["skill meselesi", "beceriksizlik"], "en": ["skill issue"], "ru": ["скилл ишью"], "plain": { "en": "you are just not good at it" } },
-  { "tr": ["iyi oyundu", "gg"], "en": ["GG", "good game"], "ru": ["гг", "ГГ"], "plain": { "tr": "iyi oyundu", "en": "good game", "ru": "хорошая игра" } },
-  { "tr": ["helal", "helal olsun", "eline sağlık", "ellerine sağlık"], "en": ["nice one", "well done", "gj", "good job"], "ru": ["красава", "красавчик", "молодец"], "plain": { "tr": "aferin", "ru": "молодец", "en": "well done" } },
-  { "tr": ["eyvallah"], "en": ["thanks man", "appreciate it"], "ru": ["спасибо, бро", "спс"], "plain": { "tr": "teşekkürler", "ru": "спасибо" } },
-  { "tr": ["kanka*", "kanki*", "knk"], "en": ["bro", "bruh"], "ru": ["бро", "братан*", "братишк*"], "plain": { "tr": "arkadaşım" } },
-  { "tr": ["boşver", "takma kafana", "takma"], "en": ["don't worry about it", "don't sweat it"], "ru": ["забей", "не парься"], "plain": { "tr": "önemli değil", "ru": "не переживай" } },
-  { "tr": ["benim hatam"], "en": ["my bad"], "ru": ["моя вина", "мой косяк", "сорян"], "plain": { "ru": "моя вина", "en": "my mistake" } },
-  { "tr": ["bıktım", "yeter artık"], "en": ["I'm so done", "I'm done with"], "ru": ["меня достал*", "задолбал*", "достал*"], "plain": { "en": "I am tired of", "ru": "мне надоело" } },
-  { "tr": ["yerim yok", "üzerimde yer yok"], "en": ["my inventory is full"], "ru": ["у меня нет места", "инвентарь полный"] },
-  { "tr": ["güncelleme*", "yama*"], "en": ["patch*", "update*"], "ru": ["патч*", "обнов*"], "plain": { "ru": "обновление" } },
-  { "tr": ["maç bul*", "sıraya gir*"], "en": ["queue up", "queue*"], "ru": ["встать в очередь", "катк*"], "plain": { "ru": "игру" } },
-  { "tr": ["çöküyor", "çöktü"], "en": ["keeps crashing", "crashed", "crashing"], "ru": ["вылетает", "вылетел*", "крашит*"], "plain": { "ru": "закрывается с ошибкой" } },
-  { "tr": ["mikrofonum kapalıymış", "mikrofonum kapalıydı"], "en": ["my mic was muted", "I was muted"], "ru": ["у меня был выключен микрофон", "я был в муте"], "plain": { "en": "my microphone was turned off", "ru": "у меня был выключен микрофон" } },
-  { "tr": ["dikkat et", "dikkatli ol"], "en": ["watch out", "careful"], "ru": ["осторожно", "аккуратно", "осторожнее"], "plain": { "ru": "внимание,", "en": "be careful," } },
-  { "tr": ["birini indirdim", "birini aldım", "aldım birini"], "en": ["got one", "got him", "got 'em", "got them"], "ru": ["снял одного", "убил одного", "сделал одного"], "plain": { "en": "I killed one,", "ru": "я убил одного,", "tr": "bir düşman öldürdüm," } },
-  { "tr": ["neredeyse öldü"], "en": ["almost dead", "nearly dead"], "ru": ["почти мёртвый", "почти мертвый", "полудохлый"] },
-  // Görüşme açılışı ve ses denemesi
-  { "tr": ["sesim geliyor mu", "beni duyuyor musun*", "beni duyan var mı"], "en": ["can you hear me", "do you hear me", "am I audible"], "ru": ["меня слышно", "как слышно", "слышно меня", "как меня слышно"], "plain": { "tr": "beni duyuyor musun", "ru": "ты меня слышишь" } },
-  { "tr": ["ses deneme*", "ses kontrol*"], "en": ["mic check", "sound check", "mic test"], "ru": ["проверка микрофона", "проверка звука", "проверка связи"], "plain": { "tr": "mikrofon testi" } },
+  // Oyun ve sohbet argosu. Çevirmen bu sözleri tek başına yanlış anlar.
+  //
+  // Her blok bir kavram, her dilde söylenişleriyle. Bir dildeki ilk yazılış, o dile çevrilirken tercih edilen karşılıktır.
+  //   medkit*          sondaki * ekleri de kapsar
+  //   ^adam            yalnızca cümlenin ya da virgülün hemen ardından geliyorsa
+  //   düştüm$          yalnızca cümle ya da virgülle bitiyorsa
+  //   (kazanırız)      yalnızca karşılık olarak kullanılır, konuşmada aranmaz
+  //   kanka=dostum     çevirmene "kanka" yerine "dostum" verilir
+  //   # canı kaldı     # iki basamaklı ya da daha büyük bir sayının yerini tutar
+  //   "plain"          = ile kendi karşılığı yazılmamış söylenişlerin karşılığı
+  // Yeni satır eklemek için data/sozluk.json dosyası var; bu dosya güncellemede yenilenir.
+
+  // ---- can ve sağlık ----
+  {
+    "tr": ["medkit", "medkit*", "can paketi*", "can kiti*", "can çantası*", "ilk yardım kiti*"],
+    "en": ["medkit", "medkit*", "med kit*"],
+    "ru": ["аптечка", "хилка=аптечка", "хилку=аптечку", "хилки=аптечки", "хилок=аптечек"],
+    "de": ["Medikit", "Medikit=Verbandskasten", "Medkit=Verbandskasten", "noch Heilung=noch einen Verbandskasten", "jemand Heilung=jemand einen Verbandskasten"],
+    "fr": ["kit de soin", "medkit=trousse de soins", "t'as du soin=tu as une trousse de soins", "tu as du soin=tu as une trousse de soins", "vous avez du soin=vous avez une trousse de soins", "qui a du soin=qui a une trousse de soins", "du heal=une trousse de soins"],
+    "es": ["botiquín", "tienes curas=tienes un botiquín", "tiene curas=tiene un botiquín"],
+    "pt": ["kit médico", "você tem cura=você tem um kit médico", "alguém tem cura=alguém tem um kit médico", "tem cura aí=tem um kit médico aí"],
+    "it": ["(medikit)", "hai delle cure=hai un medikit", "hai cure=hai un medikit", "ha delle cure=ha un medikit"],
+    "pl": ["apteczka", "masz leczenie=masz apteczkę", "ma leczenie=ma apteczkę"],
+    "uk": ["аптечка", "хілка=аптечка", "хілку=аптечку"],
+    "zh": ["急救包", "有血包吗=有急救包吗", "血包=急救包", "打个包=用个急救包"],
+    "ja": ["回復キット", "回復キット=救急箱", "回復ある=救急箱ある", "回復アイテム=救急箱"],
+    "ko": ["구급상자", "힐템=구급상자", "힐팩=구급상자"],
+    "plain": { "tr": "ilk yardım çantası", "en": "first aid kit" }
+  },
+  { "en": ["I'm low on=I have only a little", "we're low on=we have only a little", "you low on=do you have only a little"] },
+  {
+    "tr": ["(canım az)", "canım az$", "canım çok az$", "canım düşük$", "canım bitti$", "canım bitmek üzere$", "canım kalmadı$", "canım yok$"],
+    "en": ["I'm low", "I'm low$", "I'm really low$", "I'm super low$", "I'm so low$"],
+    "ru": ["у меня мало хп", "я лоу$=у меня мало HP"],
+    "de": ["(ich bin low)", "ich bin low$=ich bin fast tot", "bin low$=bin fast tot", "ich hab kaum noch Leben=ich bin fast tot", "ich habe kaum noch Leben=ich bin fast tot"],
+    "fr": ["(je suis low)", "je suis low$=je suis presque mort", "j'ai plus de vie$=je suis presque mort", "j'ai plus de PV$=je suis presque mort", "j'ai presque plus de vie$=je suis presque mort"],
+    "es": ["(estoy bajo de vida)", "estoy muy bajo de vida=estoy casi muerto", "estoy bajo de vida=estoy casi muerto", "tengo poca vida=estoy casi muerto", "estoy low$=estoy casi muerto"],
+    "pt": ["(estou com pouca vida)", "estou com pouca vida=estou quase morto", "tô com pouca vida=estou quase morto", "tô low$=estou quase morto"],
+    "it": ["(ho poca vita)", "ho poca vita$=sono quasi morto", "ho pochissima vita$=sono quasi morto", "sono low$=sono quasi morto"],
+    "pl": ["(mam mało życia)", "mam mało życia=jestem prawie martwy", "mam mało hp=jestem prawie martwy", "mam mało zdrowia=jestem prawie martwy"],
+    "uk": ["у мене мало хп", "у мене лоу хп=у мене мало HP"],
+    "zh": ["(我残血)", "我残血了=我快死了", "我残血=我快死了", "我快没血了=我快死了", "我没血了=我快死了"],
+    "ja": ["(体力がやばい)", "もう体力がやばい=もう死にそう", "体力がやばい=死にそう", "体力ない=死にそう", "HPがやばい=死にそう"],
+    "ko": ["(나 피 없어)", "나 피 없어=나 거의 죽었어", "피 없어=거의 죽었어", "나 딸피야=나 거의 죽었어"],
+    "plain": { "tr": "HP'im çok az", "en": "my HP is low" }
+  },
+  { "tr": ["canı az$=HP'si çok az", "canı çok az$=HP'si çok az", "canı düşük$=HP'si çok az", "canı bitti$=HP'si çok az", "canı kalmadı$=HP'si çok az"] },
+  {
+    "tr": ["# canım var=# HP'im var", "# canım kaldı=# HP'im kaldı", "# canı var=# HP'si var", "# canı kaldı=# HP'si kaldı", "# canın var=# HP'n var", "# canın kaldı=# HP'n kaldı", "kaç canım=kaç HP'im", "kaç canı var=kaç HP'si var", "kaç canı kaldı=kaç HP'si kaldı", "kaç canın=kaç HP'n", "ne kadar canın var=kaç HP'n var", "ne kadar canın kaldı=kaç HP'n kaldı", "ne kadar canı var=kaç HP'si var", "ne kadar canı kaldı=kaç HP'si kaldı", "canı yarıya=HP'si yarıya", "canım yarıya=HP'im yarıya", "canı yarım$=HP'si yarım", "canım yarım$=HP'im yarım", "canı full$=HP'si tam dolu", "canım full$=HP'im tam dolu"]
+  },
+  {
+    "en": ["he's low$=his HP is low", "she's low$=her HP is low", "they're low$=their HP is low", "# health$=# HP", "# health left=# HP left", "how much health=how much HP", "hp=HP"]
+  },
+  {
+    "ru": ["лоу хп=мало HP", "он лоу$=у него мало HP", "осталось # жизней=осталось # HP", "у него # жизней=у него # HP", "у меня # жизней=у меня # HP", "мало жизней$=мало HP", "хп=HP"]
+  },
+  { "uk": ["лоу хп=мало HP", "# життя$=# HP", "хп=HP"] },
+  {
+    "de": ["noch # Leben$=noch # HP", "nur # Leben$=nur # HP", "hab # Leben$=hab # HP", "habe # Leben$=habe # HP", "hat # Leben$=hat # HP", "wie viel Leben hast=wie viel HP hast", "wie viel Leben hat=wie viel HP hat", "kaum noch Leben$=kaum noch HP", "wenig Leben$=wenig HP"]
+  },
+  {
+    "fr": ["j'ai plus que # PV=il ne me reste que # HP", "t'as plus que # PV=il ne te reste que # HP", "il a plus que # PV=il ne lui reste que # HP", "j'ai plus que # HP=il ne me reste que # HP", "il a plus que # HP=il ne lui reste que # HP", "# PV=# HP", "# de vie=# HP", "combien de PV=combien de HP", "combien de vie=combien de HP", "peu de PV=peu de HP", "il a plus de PV$=il est presque mort", "il a presque plus de PV=il est presque mort", "il a presque plus de vie=il est presque mort", "il a plus de vie$=il est presque mort"]
+  },
+  {
+    "es": ["# de vida=# HP", "cuánta vida tienes=cuántos HP tienes", "cuánta vida tiene=cuántos HP tiene", "cuánta vida te queda=cuántos HP te quedan", "cuánta vida le queda=cuántos HP le quedan", "tiene poca vida$=está casi muerto", "le queda poca vida$=está casi muerto"]
+  },
+  {
+    "pt": ["# de vida=# de HP", "quanta vida você tem=quanto HP você tem", "quanta vida ele tem=quanto HP ele tem", "quanto de vida=quanto de HP", "está com pouca vida=está quase morto", "tá com pouca vida=está quase morto"]
+  },
+  {
+    "it": ["# di vita=# HP", "quanta vita hai=quanti HP hai", "quanta vita ha=quanti HP ha", "ha poca vita$=è quasi morto", "ha pochissima vita$=è quasi morto", "gli resta poca vita$=è quasi morto"]
+  },
+  { "pl": ["# życia=# HP", "ile masz życia=ile masz HP", "ile ma życia=ile ma HP", "ma mało życia$=jest prawie martwy", "ma mało hp=jest prawie martwy"] },
+  { "zh": ["#滴血=#HP", "#点血=#HP", "#血=#HP", "还有多少血=还有多少HP", "还剩多少血=还剩多少HP", "没多少血了=没多少HP了", "血不多了=HP不多了", "血很少=HP很少"] },
+  {
+    "ja": ["体力があと#=HPがあと#", "体力はあと#=HPはあと#", "体力あと#=HPあと#", "体力が#=HPが#", "体力は#=HPは#", "体力#=HP#", "体力どのくらい=HPはどのくらい", "体力どれくらい=HPはどれくらい", "体力が少ない=HPが少ない", "体力少ない=HPが少ない"]
+  },
+  {
+    "ko": ["피 #=HP #", "체력 #=HP #", "피가 #=HP가 #", "체력이 #=HP가 #", "피 얼마나 남았어=HP 얼마나 남았어", "체력 얼마나 남았어=HP 얼마나 남았어", "피가 별로 없어=HP가 별로 없어", "피 별로 없어=HP가 별로 없어", "체력이 별로 없어=HP가 별로 없어"]
+  },
+  {
+    "tr": ["(tek mermilik canım var)", "tek mermilik canım var=neredeyse ölüyüm", "tek mermilik canım kaldı=neredeyse ölüyüm", "tek vuruşluk canım var=neredeyse ölüyüm", "tek vuruşluk canım kaldı=neredeyse ölüyüm", "tek mermiliğim=neredeyse ölüyüm", "tek atımlığım=neredeyse ölüyüm"],
+    "en": ["I'm one shot", "I'm one shot=I'm almost dead", "I'm one hit$=I'm almost dead"],
+    "ru": ["я ваншотный", "я ваншотный=я почти мёртвый", "я ваншотная=я почти мёртвая", "я ваншот$=я почти мёртвый"],
+    "de": ["ich bin one shot", "bin one shot=bin fast tot", "bin oneshot=bin fast tot"],
+    "fr": ["je suis one shot", "je suis one shot=je suis presque mort", "je suis one-shot=je suis presque mort"],
+    "es": ["estoy a un tiro", "estoy a un tiro$=estoy casi muerto", "estoy one shot=estoy casi muerto", "estoy a un toque$=estoy casi muerto"],
+    "pt": ["(estou com um tiro de vida)", "estou com um tiro de vida=estou quase morto", "tô com um tiro de vida=estou quase morto", "tô one shot=estou quase morto"],
+    "it": ["sono one shot", "sono one shot=sono quasi morto", "sono oneshot=sono quasi morto"],
+    "pl": ["jestem na strzała", "jestem na strzała=jestem prawie martwy", "jestem na hita=jestem prawie martwy"],
+    "uk": ["я ваншотний", "я ваншотний=я майже мертвий"],
+    "zh": ["(我残血)"],
+    "ja": ["(俺瀕死)"],
+    "ko": ["(나 딸피야)"]
+  },
+  { "en": ["you're one shot=you're almost dead", "we're one shot=we're almost dead"] },
+  {
+    "tr": ["tek mermilik canı var", "tek mermilik canı var=neredeyse ölü", "tek mermilik canı kaldı=neredeyse ölü", "tek mermilik, bitir şunu=neredeyse ölü, öldür onu", "tek atımlık, bitir şunu=neredeyse ölü, öldür onu", "tek mermilik", "tek atımlık", "tek vuruşluk"],
+    "en": ["he's one shot", "he's one shot=he's almost dead", "she's one shot=she's almost dead", "they're one shot=they're almost dead", "he's one hit$=he's almost dead", "is one shot$=is almost dead"],
+    "ru": ["он ваншотный", "ваншотный=почти мёртвый", "ваншотная=почти мёртвая", "ваншотные=почти мёртвые", "он ваншот$=он почти мёртвый"],
+    "de": ["ist one shot", "ist one shot=ist fast tot", "ist oneshot=ist fast tot", "ist one hit=ist fast tot", "sind one shot=sind fast tot", "ist low$=ist fast tot", "mach ihn fertig=töte ihn", "macht ihn fertig=tötet ihn"],
+    "fr": ["est one shot", "est one shot=est presque mort", "est one-shot=est presque mort", "sont one shot=sont presque morts", "est low$=est presque mort", "finis-le=tue-le", "finissez-le=tuez-le"],
+    "es": ["está a un tiro", "está a un tiro=está casi muerto", "está one shot=está casi muerto", "está a un toque=está casi muerto", "está low$=está casi muerto", "remátalo=mátalo", "rematadlo=matadlo"],
+    "pt": ["está com um tiro de vida", "está com um tiro de vida=está quase morto", "tá com um tiro de vida=está quase morto", "tá one shot=está quase morto", "tá low$=está quase morto", "acaba com ele=mata ele"],
+    "it": ["è one shot", "è one shot=è quasi morto", "è oneshot=è quasi morto", "è low$=è quasi morto", "finiscilo=uccidilo", "finitelo=uccidetelo"],
+    "pl": ["jest na strzała", "jest na strzała=jest prawie martwy", "jest na hita=jest prawie martwy", "na jednego hita=prawie martwy", "dobij go=zabij go", "dobijcie go=zabijcie go"],
+    "uk": ["він ваншотний", "ваншотний=майже мертвий", "ваншотна=майже мертва", "добий=убий", "добийте=убийте"],
+    "zh": ["他残血了", "他残血了=他快死了", "他残血=他快死了", "残血了=快死了", "补掉他=杀了他", "补了他=杀了他"],
+    "ja": ["あいつ瀕死", "瀕死=死にかけ", "ワンパン=一発で倒せる"],
+    "ko": ["쟤 딸피야", "딸피야=거의 죽었어", "딸피=거의 죽은 상태", "마무리해=죽여"],
+    "plain": { "tr": "neredeyse ölü" }
+  },
+  {
+    "tr": ["beni iyileştir", "can bas bana=beni iyileştir", "bana can bas=beni iyileştir", "can bassana=beni iyileştir", "can basın=beni iyileştirin", "can basar mısın=beni iyileştirir misin", "can bas$=iyileştir", "heal at=iyileştir", "heal bas=iyileştir"],
+    "en": ["heal me"],
+    "ru": ["вылечи меня", "хильни меня=вылечи меня", "похиль меня=вылечи меня", "захиль меня=вылечи меня", "хильни=вылечи", "похиль=вылечи", "захиль=вылечи", "хиль=лечи"],
+    "fr": ["soigne-moi", "heal-moi=soigne-moi", "heal moi=soigne-moi"],
+    "de": ["heile mich", "heal mich=heile mich"]
+  },
+  {
+    "tr": ["takıma can bas=takımı iyileştir", "ona can bas=onu tedavi et", "sana can basayım mı=seni tedavi edeyim mi", "can basayım mı sana=seni tedavi edeyim mi", "can basayım mı=seni tedavi edeyim mi", "sana can basıyorum=seni iyileştiriyorum", "can basıyorum sana=seni iyileştiriyorum", "can basıyorum=seni iyileştiriyorum", "sana can bastım=seni iyileştirdim", "can bastım sana=seni iyileştirdim", "can bastım$=seni iyileştirdim", "can basacağım=seni iyileştireceğim", "sana heal atayım mı=seni tedavi edeyim mi", "heal atayım mı=seni tedavi edeyim mi", "sana heal atıyorum=seni iyileştiriyorum", "heal atıyorum=seni iyileştiriyorum", "heal basıyorum=seni iyileştiriyorum", "sana heal attım=seni iyileştirdim", "heal attım sana=seni iyileştirdim", "heal attım$=seni iyileştirdim", "heal bastım$=seni iyileştirdim", "heal atacağım=seni iyileştireceğim"]
+  },
+  { "tr": ["can iksiri*=iyileştirici iksir", "can potu*=iyileştirici iksir"] },
+  {
+    "tr": ["bossun=boss'un", "bossa saldırın=boss'a saldırın", "bossa saldır=boss'a saldır", "bossa vurun=boss'a vurun", "bossa vur=boss'a vur", "bossa gidelim=boss'a gidelim", "bossa girelim=boss'a girelim"]
+  },
+  { "en": ["need heals=need healing", "health pot=healing potion", "health pots=healing potions"] },
+  {
+    "ru": ["^я хил$=я целитель", "хилю=лечу", "хильну$=вылечу тебя", "хильну=вылечу", "хильнул=вылечил", "хильнула=вылечила", "захилю=вылечу", "захилил=вылечил", "захилила=вылечила", "дай хил=вылечи меня", "дайте хил=вылечите меня", "дай хилл=вылечи меня"]
+  },
+  {
+    "ru": ["хил нужен=нужно лечение", "хилл нужен=нужно лечение", "нужен хил=нужно лечение", "нужен хилл=нужно лечение", "хилер=целитель", "хилера=целителя", "хилит=лечит", "хилюсь=лечусь", "хилиться=лечиться"]
+  },
+  {
+    "tr": ["canlandır beni", "kaldır beni$=beni canlandır", "beni kaldır$=beni canlandır", "beni kaldırın$=beni canlandırın", "beni kaldırır mısın=beni canlandırır mısın", "res at=canlandır", "resle=canlandır"],
+    "en": ["revive me", "res me=revive me", "rez me=revive me", "I'm down, can you=I'm badly wounded, can you", "I'm down, revive=I'm badly wounded, revive", "I'm down, help=I'm badly wounded, help", "I'm down, res me=I'm badly wounded, revive me"],
+    "ru": ["подними меня", "подними меня=воскреси меня", "поднимите меня=воскресите меня", "ресни меня=воскреси меня", "ресни=воскреси", "реснуть=воскресить"],
+    "de": ["heb mich auf", "heb mich auf=belebe mich wieder", "hol mich hoch=belebe mich wieder", "mich hochholen=mich wiederbeleben", "mich aufheben=mich wiederbeleben", "hebt mich auf=belebt mich wieder"],
+    "fr": ["relève-moi", "relève-moi=réanime-moi", "peux me relever=peux me réanimer", "pouvez me relever=pouvez me réanimer", "viens me relever=viens me réanimer", "relevez-moi=réanimez-moi"],
+    "es": ["levántame", "^levántame$=revíveme", "me levantas=me revives", "levantadme=revividme"],
+    "pt": ["me levanta", "me levanta=me revive", "consegue me levantar=consegue me reviver", "pode me levantar=pode me reviver", "vem me levantar=vem me reviver"],
+    "it": ["rialzami", "rialzami=rianimami", "mi rialzi=mi rianimi"],
+    "pl": ["podnieś mnie", "podnieś mnie=ożyw mnie", "podniesiesz mnie=ożywisz mnie"],
+    "uk": ["підніми мене", "підніми мене=воскреси мене", "піднімеш мене=воскресиш мене", "підніміть мене=воскресіть мене"],
+    "zh": ["拉我", "拉我一下=快来救我", "拉我一把=快来救我", "扶我一下=快来救我", "扶我=救我"],
+    "ja": ["(起こして)", "^起こしてくれる=助けてくれる", "^起こして$=助けて"],
+    "ko": ["살려 줘"]
+  },
+  {
+    "tr": ["(düştüm)", "^düştüm$=ağır yaralandım"],
+    "en": ["(I'm down)", "I'm knocked$=I'm badly wounded", "I got knocked$=I got badly wounded", "he's knocked$=he's badly wounded"],
+    "ru": ["(я упал)", "я упал, воскреси=я тяжело ранен, воскреси", "я упал, помоги=я тяжело ранен, помоги", "я упал, вылечи=я тяжело ранен, вылечи", "меня нокнули=меня тяжело ранили", "я в ноке=я тяжело ранен"],
+    "de": ["(ich bin down)", "ich bin down$=ich bin schwer verletzt", "bin down$=bin schwer verletzt", "ich bin am Boden$=ich bin schwer verletzt"],
+    "fr": ["(je suis à terre)", "je suis à terre$=je suis gravement blessé", "je suis down$=je suis gravement blessé", "^je suis au sol$=je suis gravement blessé"],
+    "es": ["(me tiraron)", "^me tiraron$=estoy gravemente herido", "^me han tirado$=estoy gravemente herido", "^me tumbaron$=estoy gravemente herido"],
+    "pt": ["(caí)", "^caí, consegue=estou gravemente ferido, consegue", "^caí, me revive=estou gravemente ferido, me revive", "^caí, pode=estou gravemente ferido, pode", "me derrubaram$=estou gravemente ferido"],
+    "it": ["(sono a terra)", "sono a terra$=sono gravemente ferito"],
+    "pl": ["(leżę)", "^leżę$=jestem ciężko ranny", "jestem na ziemi$=jestem ciężko ranny"],
+    "uk": ["(я впав)", "^я впав$=я важко поранений", "мене нокнули=мене важко поранили"],
+    "zh": ["(我倒了)", "我倒了=我受了重伤", "我倒地了=我受了重伤"],
+    "ja": ["(ダウンした)", "^ダウンした$=重傷を負った"],
+    "ko": ["(나 기절했어)", "나 기절했어=나 크게 다쳤어"]
+  },
+  { "ru": ["нокнул=тяжело ранил", "нокнули=тяжело ранили", "в ноке=тяжело ранен", "сдох=умер", "сдохла=умерла", "сдохли=умерли"] },
+
+  // ---- çatışma ----
+  {
+    "tr": ["beni kolla", "beni kolla=beni koru", "beni kollayın=beni koruyun", "kolla beni=beni koru", "arkamı kolla=arkamı koru", "arkanı kolla=arkana dikkat et", "arkanızı kollayın=arkanıza dikkat edin"],
+    "en": ["cover me", "cover me=protect me"],
+    "ru": ["прикрой меня", "прикрой меня=защити меня", "прикройте меня=защитите меня", "прикрой$=защити меня", "прикройте$=защитите меня", "прикрывай$=защищай меня", "прикрою$=защищу тебя"],
+    "de": ["gib mir Deckung", "gib mir Deckung=beschütze mich", "gebt mir Deckung=beschützt mich", "deck mich$=beschütze mich"],
+    "fr": ["couvre-moi", "couvre-moi=protège-moi", "couvrez-moi=protégez-moi"],
+    "es": ["cúbreme", "cúbreme=protégeme", "cubridme=protegedme"],
+    "pt": ["me cobre", "me cobre=me protege", "me dá cobertura=me protege"],
+    "it": ["coprimi", "coprimi=proteggimi", "copritemi=proteggetemi"],
+    "pl": ["osłaniaj mnie", "osłaniaj mnie=chroń mnie", "osłaniajcie mnie=chrońcie mnie", "kryj mnie=chroń mnie"],
+    "uk": ["прикрий мене", "прикрий мене=захисти мене", "прикрийте мене=захистіть мене", "прикрий$=захисти мене"],
+    "zh": ["掩护我", "掩护我=保护我"],
+    "ja": ["カバーして", "カバーして=守って", "カバー頼む=守って"],
+    "ko": ["엄호해 줘", "엄호해 줘=지켜 줘", "엄호해줘=지켜 줘", "엄호 좀=지켜 줘"]
+  },
+  { "en": ["I'll cover you=I'll protect you", "I got you covered=I'll protect you"] },
+  {
+    "tr": ["(mermi değiştiriyorum)", "şarjör değiştiriyorum", "mermi değiştiriyorum", "reload yapıyorum", "reload atıyorum"],
+    "en": ["I'm reloading", "I'm reloading=I'm loading my gun", "gotta reload=I have to load my gun", "need to reload=need to load my gun", "^reloading$=I'm loading my gun"],
+    "ru": ["перезаряжаюсь", "перезаряжаюсь=заряжаю оружие", "я на перезарядке=я заряжаю оружие", "на перезарядке=заряжаю оружие"],
+    "de": ["ich lade nach", "ich lade nach=ich lade meine Waffe", "muss nachladen=muss meine Waffe laden", "lade nach$=lade meine Waffe"],
+    "fr": ["je recharge", "je recharge$=je recharge mon arme"],
+    "es": ["estoy recargando", "estoy recargando=estoy cargando mi arma", "^recargo$=estoy cargando mi arma", "^recargando$=estoy cargando mi arma"],
+    "pt": ["estou recarregando", "estou recarregando=estou recarregando minha arma", "tô recarregando=estou recarregando minha arma", "^recarregando$=estou recarregando minha arma"],
+    "it": ["sto ricaricando", "sto ricaricando=sto caricando la mia arma", "^ricarico$=sto caricando la mia arma"],
+    "pl": ["przeładowuję", "przeładowuję=ładuję broń"],
+    "uk": ["перезаряджаюся", "перезаряджаюся=заряджаю зброю", "перезаряджаюсь=заряджаю зброю"],
+    "zh": ["我在换子弹", "换子弹=给枪装子弹", "我换弹=我在给枪装子弹", "换弹中=在给枪装子弹"],
+    "ja": ["リロードする", "リロードする=銃に弾を込める", "リロード中=銃に弾を込めてる", "リロードしてる=銃に弾を込めてる"],
+    "ko": ["나 장전 중이야", "장전 중이야=총알을 넣고 있어", "장전 중=총알 넣는 중", "재장전 중=총알 넣는 중"],
+    "plain": { "tr": "silahımı dolduruyorum" }
+  },
+  {
+    "en": ["he's reloading=he's loading his gun", "she's reloading=she's loading her gun", "they're reloading=they're loading their guns"],
+    "tr": ["şarjör değiştiriyor", "şarjör değiştiriyor=silahını dolduruyor"]
+  },
+  {
+    "tr": ["saldır", "pushla=saldır", "pushlayın=saldırın", "pushlayalım=saldıralım", "push atalım=saldıralım", "pushluyorlar=saldırıyorlar", "pushluyor=saldırıyor", "pushluyoruz=saldırıyoruz", "push yiyoruz=bize saldırıyorlar"],
+    "en": ["(push)", "they're pushing us=they're attacking us", "he's pushing us=he's attacking us", "they're pushing me$=they're attacking me", "he's pushing me$=he's attacking me", "they're pushing$=they're attacking", "he's pushing$=he's attacking", "we're pushing$=we're attacking", "they're pushing B=they're attacking B", "they're pushing A=they're attacking A", "they're pushing mid=they're attacking the middle", "let's push$=let's attack", "let's push B=let's attack B", "let's push A=let's attack A", "let's push mid=let's attack the middle", "let's push them=let's attack them", "^push him$=attack him", "push him now=attack him now", "^push them$=attack them", "push them now=attack them now", "push now$=attack now", "push up$=move forward", "push mid$=attack the middle", "push together=attack together"],
+    "ru": ["пушь", "пушим=атакуем", "пушат=атакуют", "пушит=атакует", "пушь=атакуй", "пушьте=атакуйте", "пушить=атаковать", "запушим=атакуем", "запушили=атаковали", "пушни=атакуй"],
+    "de": ["greif an", "pushen uns=greifen uns an", "pusht uns=greift uns an", "wir pushen=wir greifen an", "die pushen=die greifen an", "der pusht=der greift an", "lass pushen=lass uns angreifen", "lasst uns pushen=lasst uns angreifen"],
+    "fr": ["attaque", "ils push=ils attaquent", "il push=il attaque", "on push=on attaque", "ils pushent=ils attaquent", "faut push=il faut attaquer"],
+    "es": ["ataca", "nos están pusheando=nos están atacando", "están pusheando=están atacando", "nos pushean=nos atacan", "pushean=atacan", "pusheamos=atacamos", "pushear=atacar"],
+    "pt": ["ataca", "estão rushando=estão atacando", "tão rushando=estão atacando", "tá rushando=está atacando", "vamos rushar=vamos atacar", "bora rushar=vamos atacar", "rushar=atacar", "estão pushando=estão atacando"],
+    "it": ["attacca", "ci stanno pushando=ci stanno attaccando", "stanno pushando=stanno attaccando", "ci pushano=ci attaccano", "pushano=attaccano", "pushiamo=attacchiamo", "pushare=attaccare"],
+    "pl": ["atakuj", "pushują=atakują", "pushuje=atakuje", "pushujemy=atakujemy", "pushować=atakować"],
+    "uk": ["атакуй", "пушать=атакують", "пушить=атакує", "пушимо=атакуємо", "пуш$=атака"],
+    "zh": ["进攻", "他们冲过来了=他们正在进攻我们"],
+    "ja": ["攻める", "詰めてくるぞ=敵が攻めてくるぞ", "詰めてくる=敵が攻めてくる", "詰めよう=攻めよう"],
+    "ko": ["공격해", "들어온다=공격해 온다", "푸시하자=공격하자", "푸쉬하자=공격하자"]
+  },
+  {
+    "en": ["rush them=attack them quickly", "they're rushing=they're attacking quickly", "let's rush=let's attack quickly"],
+    "ru": ["рашим=быстро атакуем", "рашат=быстро атакуют", "раш=быстрая атака"],
+    "tr": ["rush atalım=hızlıca saldıralım", "rush atıyorlar=hızlıca saldırıyorlar"]
+  },
+  {
+    "tr": ["sis at", "sis at$=duman bombası at", "sis at da=duman bombası at da", "sis atın=duman bombası atın", "sis atalım=duman bombası atalım", "sis atıyorum=duman bombası atıyorum", "smoke at=duman bombası at", "smoke atıyorum=duman bombası atıyorum", "duman at=duman bombası at"],
+    "en": ["throw a smoke", "throw a smoke=throw a smoke grenade", "throw smoke=throw a smoke grenade", "throw smokes=throw smoke grenades", "throw your smoke=throw your smoke grenade", "drop a smoke=throw a smoke grenade", "pop smoke=throw a smoke grenade", "smoke mid$=throw a smoke grenade in the middle", "my smokes=my smoke grenades", "any smokes=any smoke grenades", "out of smokes=out of smoke grenades"],
+    "ru": ["кинь смок", "смок=дымовую гранату", "смоки=дымовые гранаты", "смоком=дымовой гранатой", "в смоке=в дыму", "смоке=дыму"],
+    "de": ["wirf eine Smoke", "eine Smoke=eine Rauchgranate", "Smokes=Rauchgranaten", "Smoke=Rauchgranate"],
+    "fr": ["lance une smoke", "une smoke=une grenade fumigène", "une fumi=une grenade fumigène", "un fumi=une grenade fumigène"],
+    "es": ["tira un humo", "tira un humo=tira una granada de humo", "tira humo=tira una granada de humo", "una smoke=una granada de humo"],
+    "pt": ["joga uma smoke", "uma smoke=uma granada de fumaça", "smokes=granadas de fumaça"],
+    "it": ["lancia un fumogeno", "un fumogeno=una bomba fumogena", "una smoke=una bomba fumogena"],
+    "pl": ["rzuć smoke'a", "smoke'a=granat dymny", "smoke=granat dymny"],
+    "uk": ["кинь смок", "смок=димову гранату", "смоки=димові гранати"],
+    "zh": ["扔个烟", "扔个烟$=扔个烟雾弹", "丢个烟$=扔个烟雾弹", "封个烟=扔个烟雾弹"],
+    "ja": ["スモーク投げて", "スモーク投げ=煙幕手榴弾を投げ", "スモーク焚い=煙幕手榴弾を投げ", "スモークある=煙幕手榴弾ある", "スモ焚い=煙幕手榴弾を投げ"],
+    "ko": ["연막 던져", "연막=연막 수류탄", "연막탄=연막 수류탄"]
+  },
+  {
+    "tr": ["flaş at", "flaş at=ışık bombası at", "flaş atıyorum=ışık bombası atıyorum", "flash at=ışık bombası at"],
+    "en": ["throw a flash", "throw a flash=throw a flash grenade", "flashbang grenade=flash grenade", "flashbang=flash grenade", "I'm flashed=I'm blinded", "he's flashed=he's blinded", "they're flashed=they're blinded"],
+    "ru": ["кинь флешку", "кинь флешку=брось световую гранату", "кидай флешку=бросай световую гранату", "кину флешку=брошу световую гранату", "киньте флешку=бросьте световую гранату"],
+    "de": ["wirf eine Flash", "eine Flash=eine Blendgranate"],
+    "fr": ["lance une flash", "une flash=une grenade aveuglante"],
+    "es": ["tira una flash", "una flash=una granada cegadora"]
+  },
+  { "en": ["nade=grenade", "nades=grenades", "frag grenade=grenade"] },
+  {
+    "tr": ["keskin nişancı tüfeği", "sniperı var=keskin nişancı tüfeği var"],
+    "en": ["sniper rifle"],
+    "ru": ["снайперка", "свою снайперку=твою снайперскую винтовку", "снайперка=снайперская винтовка", "снайперку=снайперскую винтовку", "снайперки=снайперской винтовки", "снайперкой=снайперской винтовкой", "снайперке=снайперской винтовке"]
+  },
+  {
+    "ru": ["на калаш=для автомата Калашникова", "калаш=автомат Калашникова", "калаша=автомата Калашникова", "калашом=автоматом Калашникова", "калаши=автоматы Калашникова", "калашами=автоматами Калашникова"]
+  },
+  {
+    "tr": ["köşede kamp yapıyor=köşede saklanıp bekliyor", "köşede kamp yapıyorlar=köşede saklanıp bekliyorlar"],
+    "en": ["he's camping"],
+    "ru": ["кемперит", "кемперит=сидит в засаде", "кемпит=сидит в засаде", "кемперят=сидят в засаде", "кемпят=сидят в засаде", "хорош кемперить=хватит сидеть в засаде", "не кемпери=не сиди в засаде", "кемпер=игрок в засаде", "кемперы=игроки в засаде"]
+  },
+  {
+    "en": ["flanking us=coming at us from the side", "he's flanking=he's coming from the side", "they're flanking=they're coming from the side", "flank them$=go around them", "flank him$=go around him"],
+    "ru": ["с фланга=сбоку", "фланкуй=обойди сбоку", "фланкани=обойди сбоку", "фланкуют=обходят сбоку"]
+  },
+  {
+    "en": ["^got him$=I killed him", "^got one$=I killed one", "^got them$=I killed them", "^got 'em$=I killed them", "I got one, two left=I killed one, two left", "I got one, one left=I killed one, one left"],
+    "tr": ["birini indirdim", "^birini aldım$=birini öldürdüm", "^aldım birini$=birini öldürdüm", "birini indirdim=birini öldürdüm", "adamı indirdim=adamı öldürdüm"],
+    "ru": ["снял одного", "снял одного=убил одного", "сделал одного=убил одного", "я его снял$=я его убил"],
+    "de": ["ich hab einen", "^ich hab einen$=ich habe einen getötet", "^hab einen$=ich habe einen getötet", "einen gekillt=einen getötet"],
+    "fr": ["j'en ai eu un", "^j'en ai eu un$=j'en ai tué un"]
+  },
+  {
+    "ru": ["добей$=убей", "добей его=убей его", "добей её=убей её", "добейте$=убейте", "добейте его=убейте его", "добивай$=убивай", "добиваем$=убиваем", "добил$=убил", "ваншотнул=убил одним выстрелом", "ваншотнули=убили одним выстрелом", "зажали их=окружили их", "их зажали=их окружили", "обходят справа=окружают нас справа", "обходят слева=окружают нас слева", "сел на мину=наступил на мину", "позади тебя$=у тебя за спиной", "сзади тебя$=у тебя за спиной", "это свой$=это наш человек", "это свои$=это наши люди", "держи дверь$=охраняй дверь", "держите дверь$=охраняйте дверь", "^остался один$=остался один враг", "вот это выстрел=какой точный выстрел"]
+  },
+  { "de": ["^hinter dir$=hinter dir ist jemand"], "tr": ["(arkanda)"] },
+  {
+    "en": ["^nice shot$=great hit", "^good shot$=great hit", "^great shot$=great hit", "on my six=behind me", "on your six=behind you", "wipe them$=kill them all", "we got wiped=we all died"]
+  },
+  {
+    "tr": ["ulti", "ultim doldu=özel yeteneğim hazır", "ultim geldi=özel yeteneğim hazır", "ultim var=özel yeteneğim hazır", "ultisi doldu=özel yeteneği hazır", "ultisi geldi=özel yeteneği hazır", "ultisi var=özel yeteneği hazır", "ulti atıyorum=özel yeteneğimi kullanıyorum", "ulti attım=özel yeteneğimi kullandım", "ulti atacağım=özel yeteneğimi kullanacağım", "ulti atayım mı=özel yeteneğimi kullanayım mı", "ulti atıyor=özel yeteneğini kullanıyor", "ulti attı=özel yeteneğini kullandı", "ulti atacak=özel yeteneğini kullanacak", "ulti atma=özel yeteneğini kullanma", "ulti atın=özel yeteneğinizi kullanın", "ultim=özel yeteneğim", "ultimi=özel yeteneğimi", "ultin=özel yeteneğin", "ultini=özel yeteneğini", "ultisi=özel yeteneği", "ultisini=özel yeteneğini", "ultiyi=özel yeteneği", "ulti at=özel yeteneğini kullan", "ulti=özel yetenek"],
+    "en": ["ult", "save your ult=keep your special ability for later", "save my ult=keep my special ability for later", "save the ult=keep the special ability for later", "save ult=keep your special ability for later", "I have my ult=my special ability is ready", "I have ult=my special ability is ready", "I got my ult=my special ability is ready", "I got ult=my special ability is ready", "ult=special ability", "ults=special abilities", "ulting=using the special ability"],
+    "ru": ["ульта", "^ульта готова$=моя особая способность готова", "ульта=особая способность", "ульту=особую способность", "ульты=особой способности", "ультой=особой способностью", "ультую=использую особую способность", "ультани=используй особую способность", "ультуй=используй особую способность"],
+    "de": ["Ulti", "meine Ulti=meine Spezialfähigkeit", "deine Ulti=deine Spezialfähigkeit", "Ulti=Spezialfähigkeit", "Ult=Spezialfähigkeit"],
+    "fr": ["ulti", "mon ult est prêt=ma capacité spéciale est prête", "mon ulti est prêt=ma capacité spéciale est prête", "mon ulti=ma capacité spéciale", "mon ult=ma capacité spéciale", "ton ult=ta capacité spéciale", "son ult=sa capacité spéciale", "son ulti=sa capacité spéciale", "ton ulti=ta capacité spéciale", "ulti est prêt=capacité spéciale est prête", "ulti=capacité spéciale"],
+    "es": ["ulti", "guarda la ulti=guarda la habilidad especial para más tarde", "tengo la ulti lista=mi habilidad especial está lista", "la ulti=la habilidad especial", "mi ulti=mi habilidad especial", "tu ulti=tu habilidad especial", "ulti=habilidad especial"],
+    "pt": ["ulti", "guarda a ult=não use a habilidade especial ainda", "guarda a ulti=não use a habilidade especial ainda", "minha ult=minha habilidade especial", "minha ulti=minha habilidade especial", "sua ult=sua habilidade especial", "ult=habilidade especial", "ulti=habilidade especial"],
+    "it": ["ulti", "ho la ulti pronta=la mia abilità speciale è pronta", "la ulti=l'abilità speciale", "ulti=abilità speciale"],
+    "pl": ["ulti", "mam ulti gotowe=moja zdolność specjalna jest gotowa", "mam ultę=mam gotową zdolność specjalną", "ulta=zdolność specjalna", "ultę=zdolność specjalną", "ulti=zdolność specjalna"],
+    "uk": ["ульта", "^ульта готова$=моя особлива здібність готова", "ульта=особлива здібність", "ульту=особливу здібність"],
+    "zh": ["大招", "留着大招=先别用特殊技能", "我大招好了=我的特殊技能准备好了", "大招=特殊技能"],
+    "ja": ["ウルト溜まった", "ウルト溜まった=特別な能力の準備ができた", "ウルト溜まってる=特別な能力の準備ができてる", "ウルトある=特別な能力が使える", "ウルト温存して=特殊能力はまだ使わないで", "ウルト温存=特殊能力はまだ使わない", "ウルト使=特別な能力を使"],
+    "ko": ["궁극기", "나 궁 있어=내 특수 기술 준비됐어", "궁 찼어=내 특수 기술 준비됐어", "궁 있어=특수 기술 준비됐어", "궁 아껴=특수 능력은 아직 쓰지 마", "궁 썼어=특수 능력 썼어", "궁극기 썼어=특수 능력 썼어", "궁 쓸게=특수 능력 쓸게", "궁 써$=특수 능력 써"]
+  },
+  {
+    "ru": ["сколько у тебя дамага=сколько урона ты нанёс", "дамага=урона", "дамаг=урон", "дамажит=наносит урон", "дамажь=наноси урон", "в инвизе=невидимый", "в инвиз=в невидимость", "инвиз=невидимость"]
+  },
+
+  // ---- harita ----
+  {
+    "tr": ["mid", "mide gel=ortaya gel", "mide git=ortaya git", "mide gidelim=ortaya gidelim", "mide gidiyorum=ortaya gidiyorum", "mide gidiyorlar=ortaya gidiyorlar", "midde=ortada", "midden=ortadan"],
+    "en": ["mid", "to mid$=to the middle", "in mid$=in the middle", "at mid$=in the middle", "go mid$=go to the middle", "through mid$=through the middle", "one mid$=one in the middle", "two mid$=two in the middle"],
+    "ru": ["(мид)", "погнали на мид=пойдём в центр", "на мид=в центр", "на миде=в центре", "с мида=из центра", "по миду=по центру"]
+  },
+  {
+    "tr": ["rotasyon yap", "rotasyon yap=yer değiştir", "rotate atalım=yer değiştirelim", "rotasyon yapın=yer değiştirin", "rotasyon yapalım=yer değiştirelim"],
+    "en": ["rotate", "let's rotate=let's change position", "they're rotating=they're changing position", "rotate to=move to", "^rotate$=change position", "rotate now=change position now"],
+    "ru": ["ротируй", "ротируй=меняй позицию", "ротируйте=меняйте позицию", "ротируем=меняем позицию", "ротация=смена позиции", "перетяжка=смена позиции"]
+  },
+  { "ru": ["на Б$=на точку Б", "на бэ$=на точку Б"] },
+  {
+    "tr": ["alan daralıyor", "alan daralıyor=güvenli bölge küçülüyor", "alan kapanıyor=güvenli bölge küçülüyor", "zone kapanıyor=güvenli bölge küçülüyor"],
+    "en": ["the zone is closing", "zone is closing=safe area is shrinking", "zone's closing=safe area is shrinking", "zone is shrinking=safe area is shrinking"],
+    "ru": ["зона сужается", "зона сужается=безопасная зона уменьшается", "зона закрывается=безопасная зона уменьшается"],
+    "de": ["die Zone wird kleiner", "die Zone zieht sich zu=der sichere Bereich wird kleiner", "die Zone schließt sich=der sichere Bereich wird kleiner", "die Zone wird kleiner=der sichere Bereich wird kleiner"],
+    "fr": ["la zone se referme", "la zone se referme=la zone sûre rétrécit", "la zone se ferme=la zone sûre rétrécit"],
+    "es": ["se cierra la zona", "se cierra la zona=la zona segura se está reduciendo", "la zona se cierra=la zona segura se está reduciendo", "la zona se está cerrando=la zona segura se está reduciendo"],
+    "pt": ["a zona está fechando", "a zona está fechando=a área segura está diminuindo", "a zona tá fechando=a área segura está diminuindo", "a safe tá fechando=a área segura está diminuindo"],
+    "it": ["la zona si chiude", "la zona si chiude=la zona sicura si sta restringendo", "la zona si sta chiudendo=la zona sicura si sta restringendo"],
+    "pl": ["strefa się zamyka", "strefa się zamyka=bezpieczna strefa się zmniejsza", "strefa się zmniejsza=bezpieczna strefa się zmniejsza"],
+    "uk": ["зона звужується", "зона звужується=безпечна зона зменшується", "зона закривається=безпечна зона зменшується"],
+    "zh": ["缩圈了", "缩圈了=安全区在缩小", "要缩圈了=安全区要缩小了", "毒来了=安全区在缩小"],
+    "ja": ["エリアが縮まる", "エリアが縮まる=安全地帯が狭くなる", "安置が=安全地帯が", "安置に入=安全地帯に入", "安置行=安全地帯に行"],
+    "ko": ["자기장 줄어든다", "자기장 줄어든다=안전 구역이 줄어든다", "자기장 온다=안전 구역이 줄어든다"]
+  },
+  { "ru": ["на респе=на месте возрождения", "респаун=место возрождения", "респавн=место возрождения", "реснусь=возрожусь", "реснулся=возродился"] },
+
+  // ---- eşya ----
+  {
+    "tr": ["loot", "loot=ganimet", "lootu=ganimeti", "lootla=ganimet topla", "lootluyorum=ganimet topluyorum", "lootlayalım=ganimet toplayalım", "lootlayın=ganimet toplayın"],
+    "en": ["(loot)", "loot faster=collect items faster", "to loot=to collect items", "I'm looting=I'm collecting items", "he's looting=he's collecting items", "keep looting=keep collecting items", "done looting=done collecting items", "let's loot=let's collect items", "already looted=already searched"],
+    "ru": ["лут", "лута=добычи", "лутать=собирать добычу", "лутаться=собирать добычу", "лутаю=собираю добычу", "лутаюсь=собираю добычу", "лутаем=собираем добычу", "лутай=собирай добычу", "лутайся=собирай добычу", "лутайте=собирайте добычу", "лут=добыча"],
+    "de": ["Loot", "geh kurz looten=sammle kurz Beute", "gehe looten=sammle Beute", "looten=Beute sammeln", "Loot=Beute"],
+    "fr": ["loot", "je vais loot=je vais fouiller", "looter=fouiller", "on loot=on fouille", "loot=butin"],
+    "es": ["botín", "lootear=registrar", "looteando=registrando", "loot=botín"],
+    "pt": ["loot", "lootear=revistar", "lootando=pegando itens", "lootar=revistar", "loot=itens"],
+    "it": ["loot", "lootare=perquisire", "lootando=raccogliendo oggetti", "loot=bottino"],
+    "pl": ["loot", "zlootować=przeszukać", "lootować=zbierać łupy", "lootuję=zbieram łupy", "loot=łupy"],
+    "uk": ["лут", "залутаю=обшукаю", "залутати=обшукати", "лутаю=збираю здобич", "лутати=збирати здобич", "лута=здобичі", "лут=здобич"],
+    "zh": ["物资", "舔个包=搜一下战利品", "舔包=搜战利品"],
+    "ja": ["物資", "漁ってくる=調べてくる", "漁ってる=調べてる", "漁ろう=調べよう"],
+    "ko": ["파밍", "파밍하고=아이템을 모으고", "파밍하자=아이템을 모으자", "파밍하는 중=아이템을 모으는 중", "파밍 중=아이템을 모으는 중"]
+  },
+  {
+    "ru": ["фармить=собирать ресурсы", "фармлю=собираю ресурсы", "фармим=собираем ресурсы", "фармит=собирает ресурсы", "фарм=сбор ресурсов"],
+    "tr": ["farm yapıyorum=kaynak topluyorum", "farm yapmam=kaynak toplamam", "farmlıyorum=kaynak topluyorum", "farm kasıyorum=kaynak topluyorum"],
+    "en": ["I'm farming=I'm collecting resources", "need to farm=need to collect resources", "gotta farm=I have to collect resources"]
+  },
+  {
+    "ru": ["имба$=слишком сильная вещь", "это имба=это слишком сильно", "имбовый=слишком сильный", "имбовая=слишком сильная", "имбовое=слишком сильное", "нерфить=ослаблять", "понерфить=ослабить", "занерфили=ослабили", "понерфили=ослабили", "нерф=ослабление", "бафнули=усилили", "баффнули=усилили", "баф=усиление"]
+  },
+  { "fr": ["^j'ai plus de balles$=je n'ai plus de balles", "^j'ai plus de munitions$=je n'ai plus de munitions", "j'ai pu de balles=je n'ai plus de balles"] },
+  { "de": ["campt$=wartet versteckt", "campt da=wartet versteckt da", "campt in=wartet versteckt in", "campt hinter=wartet versteckt hinter"] },
+  { "fr": ["cette arme est pétée=cette arme est trop forte", "est cheatée$=est trop forte"] },
+
+  // ---- maç ve takım ----
+  {
+    "tr": ["(bir el daha)", "bir el daha atalım=bir oyun daha oynayalım", "bir el atalım=bir oyun oynayalım", "bir el daha oynayalım=bir oyun daha oynayalım", "bir el daha girelim=bir oyun daha oynayalım", "bir el daha$=bir oyun daha"],
+    "en": ["one more game", "let's queue up=let's start", "queue up one more=start one more", "queue up another=start another", "queue up again=start again"],
+    "ru": ["(ещё одну катку)", "^го ещё одну$=давай ещё одну игру"],
+    "uk": ["(ще одну катку)"],
+    "de": ["(noch eine Runde)", "Bock auf eine Runde$=Lust, eine Runde zu spielen", "eine geht noch$=eine Runde spielen wir noch"],
+    "fr": ["(on s'en refait une)", "on s'en refait une=on refait une partie", "on en refait une=on refait une partie"],
+    "es": ["(otra partida)", "echamos otra$=jugamos otra partida", "echamos una$=jugamos una partida"],
+    "pt": ["(mais uma partida)", "bora mais uma=vamos jogar mais uma partida", "bora uma$=vamos jogar uma partida"],
+    "it": ["(un'altra partita)", "ne facciamo un'altra=giochiamo un'altra partita"],
+    "zh": ["(再来一把)", "再来一把=再玩一局", "下一把=下一局", "最后一把=最后一局"],
+    "ja": ["(もう一戦)", "もう一戦やる=もう一試合やる", "もう一戦=もう一試合"],
+    "ko": ["(한 판 더)", "한 판 더 할래=게임 한 번 더 할래", "한 판 더 하자=게임 한 번 더 하자"]
+  },
+  { "ru": ["катка=игра", "катку=игру", "каточку=игру"], "uk": ["катка=гра", "катку=гру"] },
+  {
+    "ru": ["слили игру=проиграли игру", "слили эту игру=проиграли эту игру", "слил игру=проиграл игру", "^он сливает$=он нарочно проигрывает", "сливает игру=нарочно проигрывает", "сливаем$=проигрываем", "^го=давай", "^погнали$=пошли"]
+  },
+  {
+    "tr": ["(kazanırız)", "bir dahakine alırız=bir dahaki sefere kazanırız", "bu eli alırız=bu oyunu kazanırız", "bu maçı alırız=bu maçı kazanırız"],
+    "en": ["we got this", "^we got this$=we can do this", "^we've got this$=we can do this", "^you got this$=you can do this", "^you've got this$=you can do this"],
+    "ru": ["затащим", "^ты затащил$=ты выиграл игру", "затащим$=выиграем", "затащу$=выиграю", "затащил$=выиграл игру", "затащили$=выиграли игру", "затащи$=выиграй"]
+  },
+  {
+    "tr": ["bizi taşıdı$=maçı bize kazandırdı", "bizi taşıdın$=maçı bize kazandırdın"],
+    "en": ["carried us$=won the game for us", "carry us$=win the game for us"],
+    "ru": ["^он тащит$=он играет лучше всех", "^ты тащишь$=ты играешь лучше всех"]
+  },
+  {
+    "tr": ["kaç kill aldın", "kaç kill aldın=kaç düşman öldürdün", "kaç kill=kaç öldürme", "kill aldım=bir düşman öldürdüm"],
+    "en": ["how many kills", "how many kills do you have=how many enemies did you kill", "how many kills did you get=how many enemies did you kill"],
+    "ru": ["сколько у тебя убийств", "сколько у тебя убийств=сколько врагов ты убил", "сколько у тебя киллов=сколько врагов ты убил", "сколько у тебя килов=сколько врагов ты убил", "сколько у тебя фрагов=сколько врагов ты убил", "сколько убийств=сколько убитых врагов", "фрагов=убитых врагов"]
+  },
+  {
+    "tr": ["takım arkadaşlarım"],
+    "en": ["teammates"],
+    "ru": ["тиммейты", "тиммейт=товарищ по команде", "тиммейты=товарищи по команде", "тиммейтов=товарищей по команде", "тиммейтам=товарищам по команде", "тимейт=товарищ по команде", "тимейты=товарищи по команде", "в тиму=в команду", "в тиме=в команде", "наша тима=наша команда", "моя тима=моя команда", "тима раков=команда плохих игроков"],
+    "de": ["Mitspieler", "Teammates=Mitspieler", "meine Mates=meine Mitspieler"]
+  },
+  {
+    "ru": ["просто раки=просто плохие игроки", "вы раки=вы плохие игроки", "они раки=они плохие игроки", "нуб=плохой игрок", "нубы=плохие игроки", "нубас=плохой игрок"],
+    "en": ["noob=bad player", "noobs=bad players"],
+    "tr": ["noob=acemi", "nooblar=acemiler", "noobsun=acemisin"]
+  },
+  {
+    "tr": ["hile yapıyor", "hile kullanıyor=oyunda hile yapıyor", "hile açmış=oyunda hile yapıyor", "hile açıyor=oyunda hile yapıyor", "hileci=hile yapan oyuncu"],
+    "en": ["he's cheating", "he's hacking=he's cheating", "he's a hacker=he's a cheater", "they're hacking=they're cheating"],
+    "ru": ["читерит", "читерит=жульничает в игре", "читерят=жульничают в игре", "читер=игрок с запрещёнными программами", "читеры=игроки с запрещёнными программами", "с читами=с запрещёнными программами"],
+    "de": ["er cheatet", "cheatet safe=betrügt ganz sicher im Spiel", "cheatet=betrügt im Spiel", "cheaten=im Spiel betrügen", "Cheater=Betrüger im Spiel"],
+    "es": ["hace trampas", "lleva chetos=está haciendo trampa en el juego", "usa chetos=hace trampas en el juego", "va con chetos=está haciendo trampa en el juego"],
+    "pt": ["está usando hack", "tá de hack=está trapaceando", "está de hack=está trapaceando", "tá usando hack=está trapaceando", "está usando hack=está trapaceando"],
+    "it": ["sta barando", "sta usando i cheat=sta barando", "usa i cheat=bara", "cheatta=bara"],
+    "pl": ["oszukuje", "czituje=oszukuje w grze", "czitują=oszukują w grze", "cziter=oszust w grze", "czity=oszustwa w grze"],
+    "uk": ["чітерить", "чітерить=шахраює в грі", "чітер=шахрай у грі", "з чітами=із забороненими програмами"],
+    "zh": ["开挂", "开挂了=在作弊", "开挂=作弊", "挂逼=作弊的人"],
+    "ja": ["チートしてる"],
+    "ko": ["핵 쓴다", "백퍼 핵이야=확실히 게임에서 속임수 쓰고 있어", "핵이야=게임에서 속임수 쓰고 있어", "핵 쓰네=게임에서 속임수 쓰네", "핵 쓴다=게임에서 속임수 쓴다"]
+  },
+  {
+    "en": ["he's throwing$=he's losing on purpose", "throwing the game on purpose=losing the game on purpose", "throwing the game=losing the game on purpose", "stop feeding$=stop dying", "he's feeding$=he keeps dying", "they're feeding$=they keep dying", "I'm tilted=I'm frustrated", "he's tilted=he's frustrated", "so tilted=so frustrated", "hardstuck gold=stuck in the gold rank", "hardstuck=stuck", "let's kick him$=let's remove him from the team"]
+  },
+  {
+    "ru": ["кикнуть=выгнать", "кикни=выгони", "кикните=выгоните", "кикнули=выгнали", "кикнул=выгнал", "ливнул=вышел", "ливнули=вышли", "ливай=выходи", "ливать=выходить", "ливаю=выхожу", "перезайди=выйди и зайди снова", "перезайдите=выйдите и зайдите снова", "перезайду=выйду и зайду снова"]
+  },
+  {
+    "tr": ["(gruba gel)", "partiye gir=gruba gir", "partiye al=gruba al", "partiye at=gruba al", "partiye davet et=gruba davet et", "parti kur=grup kur", "parti kuralım=grup kuralım", "partiye gel, davet=gruba gel, davet"],
+    "en": ["(join the party)", "join my party=join my group"],
+    "ru": ["заходи в пати", "в пати=в группу", "пати=группа", "инвайтну=приглашу", "инвайтни=пригласи", "инвайть=приглашай", "кинь инвайт=пришли приглашение", "инвайт=приглашение"]
+  },
+  {
+    "tr": ["iyi oyundu", "^gg$=iyi oyundu", "^gg wp$=iyi oyundu"],
+    "en": ["GG", "^gg wp$=good game, well played", "^gg$=good game", "^ggs$=good games"],
+    "ru": ["гг", "^гг$=хорошая игра"],
+    "de": ["GG", "^GG$=gutes Spiel"],
+    "fr": ["GG", "^GG$=bien joué", "^GG les gars$=bien joué les gars"],
+    "es": ["GG", "GG, ha estado cerca=buena partida, ha estado muy reñida", "^GG$=buena partida"],
+    "pt": ["GG", "^GG$=bom jogo"],
+    "it": ["GG", "GG, c'è mancato poco=bella partita, è stata molto combattuta", "^GG$=bella partita"],
+    "pl": ["GG", "^GG$=dobra gra"],
+    "uk": ["гг", "^гг$=гарна гра"]
+  },
+  {
+    "tr": ["AFK", "^afk$=bilgisayar başında değilim", "afk$=bilgisayar başında değil"],
+    "en": ["AFK", "he's AFK=he's away from the keyboard", "I'm AFK=I'm away from the keyboard", "afk=away from the keyboard"],
+    "ru": ["афк", "в афк=не за компьютером", "афк=не за компьютером"],
+    "de": ["AFK", "ist AFK=ist nicht am Computer", "bin AFK=bin nicht am Computer", "bin kurz AFK=bin kurz nicht am Computer"],
+    "fr": ["AFK", "est AFK=n'est pas devant son ordi", "suis AFK=suis pas devant mon ordi"]
+  },
+  { "en": ["^hop on discord=join us on Discord", "^hop on$=join us", "hop off$=leave the game"] },
+
+  // ---- bağlantı ve ses ----
+  {
+    "tr": ["lag giriyor", "lag giriyor=bağlantım yavaş", "lag var=bağlantı yavaş", "lag girdi=bağlantım yavaşladı", "lag yiyorum=bağlantım yavaş", "laglıyım=bağlantım yavaş", "lagım var=bağlantım yavaş", "oyun kasıyor=oyun takılıyor", "kasıyor$=takılıyor"],
+    "en": ["it's lagging", "it's lagging=the connection is slow", "I'm lagging=my connection is slow", "he's lagging$=his connection is slow", "you're lagging$=your connection is slow", "so laggy=so slow", "laggy=slow"],
+    "ru": ["лагает", "у меня лагает=у меня тормозит интернет", "лагает=тормозит", "лаги=проблемы со связью", "лагов=проблем со связью", "я лагаю=у меня тормозит интернет", "ты лагаешь=у тебя тормозит интернет"],
+    "de": ["es laggt", "bei mir laggt es voll=meine Verbindung ist sehr langsam", "bei mir laggt es=meine Verbindung ist langsam", "bei mir laggt's=meine Verbindung ist langsam", "ich lagge=meine Verbindung ist langsam", "du laggst=deine Verbindung ist langsam", "es laggt=die Verbindung ist langsam", "laggt=ist langsam"],
+    "fr": ["ça lag", "ça lag de ouf chez moi=ma connexion est très lente", "ça lag chez moi=ma connexion est lente", "je lag=ma connexion est lente", "tu lag=ta connexion est lente", "ça lag=la connexion est lente"],
+    "es": ["tengo lag", "tengo un lag brutal=mi conexión va muy lenta", "tengo mucho lag=mi conexión va muy lenta", "tengo lag=mi conexión va lenta", "va con lag=va lento"],
+    "pt": ["tô com lag", "tô com muito lag=minha conexão está muito lenta", "estou com muito lag=minha conexão está muito lenta", "tô com lag=minha conexão está lenta", "estou com lag=minha conexão está lenta", "tá lagado=está lento", "tá lagando=está lento"],
+    "it": ["sto laggando", "sto laggando un sacco=la mia connessione è lentissima", "sto laggando=la mia connessione è lenta", "laggo=la mia connessione è lenta", "lagga=è lento"],
+    "pl": ["laguje mi", "strasznie mi laguje=mam bardzo wolne połączenie", "mi laguje=mam wolne połączenie", "laguje mi=mam wolne połączenie", "mam laga=mam wolne połączenie", "mam lagi=mam wolne połączenie", "laguje=działa wolno"],
+    "uk": ["лагає", "у мене дуже лагає=у мене дуже гальмує інтернет", "у мене лагає=у мене гальмує інтернет", "лагає=гальмує", "лаги=проблеми зі зв'язком"],
+    "zh": ["好卡", "我卡得不行=我的网络很卡", "我好卡=我的网络很卡", "我卡了=我的网络卡了", "我有点卡=我的网络有点卡"],
+    "ja": ["ラグい", "めっちゃラグいんだけど=回線がすごく遅いんだけど", "めっちゃラグい=回線がすごく遅い", "ラグい=回線が遅い", "ラグってる=回線が遅い", "ラグがひどい=回線がすごく遅い"],
+    "ko": ["렉 걸려", "나 렉 너무 심해=내 인터넷이 너무 느려", "렉 너무 심해=인터넷이 너무 느려", "렉 심해=인터넷이 느려", "렉 걸려=인터넷이 느려", "렉 걸린다=인터넷이 느리다"]
+  },
+  {
+    "tr": ["oyun çöktü"],
+    "en": ["the game crashed"],
+    "ru": ["игра вылетела", "вылетела игра=игра закрылась", "игра вылетела=игра закрылась", "игра вылетает=игра сама закрывается", "вылетает игра=игра сама закрывается", "меня выкинуло=меня отключило от игры", "крашнулась=закрылась", "крашится=закрывается сама", "у меня краш=у меня закрылась игра", "ты завис$=у тебя пропала связь"],
+    "de": ["das Spiel ist abgestürzt", "mein Spiel ist abgestürzt=das Spiel ist abgestürzt", "mein Spiel ist gecrasht=das Spiel ist abgestürzt", "ist gecrasht=ist abgestürzt"],
+    "es": ["se me cerró el juego", "se me ha crasheado el juego=se me ha cerrado el juego", "se me crasheó=se me cerró", "crasheó=se cerró"],
+    "pt": ["o jogo fechou", "meu jogo crashou=o jogo fechou sozinho", "o jogo crashou=o jogo fechou sozinho", "crashou=fechou sozinho"],
+    "pl": ["gra mi się wyłączyła", "wywaliło mi grę=gra mi się wyłączyła", "wywaliło mnie=rozłączyło mnie", "scrashowała się=wyłączyła się"],
+    "zh": ["游戏闪退了"],
+    "ja": ["ゲームが落ちた"],
+    "ko": ["게임이 꺼졌어", "게임 튕겼어=게임이 꺼졌어", "나 튕겼어=나 연결이 끊겼어", "튕겼어=연결이 끊겼어"]
+  },
+  {
+    "tr": ["sesim geliyor mu", "sesim geliyor mu=beni duyuyor musun", "beni duyan var mı=beni duyuyor musunuz"],
+    "en": ["can you hear me", "am I audible=can you hear me"],
+    "ru": ["меня слышно", "^меня слышно$=ты меня слышишь", "^слышно меня$=ты меня слышишь", "как слышно=ты меня слышишь"]
+  },
+  {
+    "tr": ["mikrofon deneme", "^ses deneme*", "^ses kontrol$"],
+    "en": ["mic check"],
+    "ru": ["проверка микрофона", "проверка связи=проверка микрофона"],
+    "plain": { "tr": "mikrofon testi" }
+  },
   { "tr": ["alo ses ses", "alo ses", "alo, ses"], "en": ["hello, mic check"], "ru": ["алло, проверка"], "plain": { "tr": "alo, mikrofon testi," } },
-  { "tr": ["bir iki üç deneme*", "bir, iki, üç, deneme*", "bir iki deneme*"], "en": ["one two three, testing", "testing one two three"], "ru": ["раз, два, три, проверка"], "plain": { "tr": "1, 2, 3, test ediyorum" } }
+  {
+    "tr": ["bir iki üç deneme", "bir iki üç deneme*", "bir, iki, üç, deneme*", "bir iki deneme*"],
+    "en": ["one two three, testing"],
+    "ru": ["раз, два, три, проверка"],
+    "plain": { "tr": "1, 2, 3, test ediyorum" }
+  },
+  {
+    "tr": ["mikrofonum kapalıymış", "kısık, biraz aç=kısık, sesini biraz yükselt", "kısık, aç=kısık, sesini yükselt"],
+    "en": ["my mic was muted", "my mic was muted=my microphone was turned off", "I was muted=my microphone was turned off"],
+    "ru": ["у меня был выключен микрофон", "я был в муте=у меня был выключен микрофон", "ты в муте=у тебя выключен микрофон"],
+    "de": ["ich war gemutet", "du bist gemutet=dein Mikrofon ist aus", "ich war gemutet=mein Mikrofon war aus", "ich bin gemutet=mein Mikrofon ist aus", "bist du gemutet=ist dein Mikrofon aus"],
+    "fr": ["j'étais mute", "t'es mute=ton micro est coupé", "tu es mute=ton micro est coupé", "j'étais mute=mon micro était coupé"],
+    "uk": ["я був у муті", "ти в муті=у тебе вимкнений мікрофон", "я був у муті=у мене був вимкнений мікрофон"],
+    "ja": ["ミュートになってた", "ミュートになってるよ=君のマイクはオフになってるよ", "ミュートになってる=マイクがオフになってる"]
+  },
+  {
+    "en": ["you're breaking up$=your voice keeps cutting out", "you're cutting out=your voice keeps cutting out"],
+    "ru": ["микрофон фонит=микрофон шумит", "ты фонишь=твой микрофон шумит", "войсе=голосовом канале", "в войс=в голосовой канал", "включи демку=покажи свой экран", "вруби демку=покажи свой экран", "в каком канале сидишь=в каком ты канале", "в каком канале сидите=в каком вы канале"]
+  },
+
+  // ---- sohbet ----
+  {
+    "tr": ["kanka", "kanka=dostum", "kanki=dostum", "knk=dostum", "moruk=dostum", "^reis$=dostum", "^aga=dostum"],
+    "en": ["bro"],
+    "ru": ["бро"],
+    "de": ["Digga", "^Digga$=Kumpel", "^Diggah$=Kumpel", "Digga=Kumpel"],
+    "fr": ["mec", "^frère$=mon pote", "^frérot$=mon pote"],
+    "es": ["tío", "^tío$=amigo", "^tía$=amiga", "ese tío=ese hombre", "este tío=este hombre", "el tío ese=ese hombre"],
+    "pt": ["mano", "^mano$=cara", "esse mano=esse cara"],
+    "it": ["zio", "^zio$=amico", "^bro$=amico", "^raga$=ragazzi"],
+    "pl": ["stary"],
+    "uk": ["бро"],
+    "zh": ["兄弟"],
+    "ja": ["おい"],
+    "ko": ["야"]
+  },
+  { "tr": ["(adam)", "^adam=o adam", "^adamın=o adamın", "^adamı=o adamı", "^adama=o adama", "^adamda=o adamda", "^herif=o adam"], "en": ["the guy"], "ru": ["чувак"] },
+  { "tr": ["beyler=arkadaşlar"] },
+  {
+    "tr": ["(helal olsun)", "helal olsun", "^helal$", "helal sana", "helal be"],
+    "en": ["nice one"],
+    "ru": ["красава", "красава=молодец", "^красавчик$=молодец"],
+    "plain": { "tr": "aferin" }
+  },
+  {
+    "tr": ["eyvallah", "^eyvallah=teşekkürler"],
+    "en": ["thanks man"],
+    "ru": ["спасибо, бро", "спс, выручил=спасибо, ты мне помог", "^выручил$=ты мне помог", "спс=спасибо"]
+  },
+  {
+    "tr": ["(boşver)", "^boşver$=önemli değil", "^boş ver$=önemli değil", "^takma kafana$=önemli değil"],
+    "en": ["don't worry about it"],
+    "ru": ["забей", "забей$=не переживай", "не парься=не переживай", "не парьтесь=не переживайте"]
+  },
+  { "tr": ["benim hatam"], "en": ["my bad", "my bad$=my mistake"], "ru": ["мой косяк", "мой косяк=моя вина", "сорян=извини", "сорян, моя вина=извини, моя вина"] },
+  {
+    "tr": ["(bıktım)"],
+    "en": ["I'm so done", "I'm so done with=I'm tired of", "I'm so done$=I'm tired of this"],
+    "ru": ["достало", "меня достало$=мне это надоело", "меня достал$=мне надоел", "меня достали$=мне надоели", "задолбал=надоел", "задолбали=надоели", "задолбало=надоело", "задолбался=очень устал"]
+  },
+  {
+    "tr": ["^ben kaçtım$=ben gidiyorum", "^ben kaçar$=ben gidiyorum", "^ben kaçıyorum$=ben gidiyorum", "boş yapma=saçmalama", "boş yapıyorsun=saçmalıyorsun", "^hayırdır$=ne var", "^gazla$=hızlan", "^bas gaza$=hızlan", "yayılın$=birbirinizden uzaklaşın", "trip atma=küsme", "trip atıyor=küsmüş", "^eğil$=başını eğ"]
+  },
+  { "en": ["what's up guys=hello everyone", "what's up, guys=hello everyone", "what's up everybody=hello everyone", "that's cap=that's a lie", "no cap$=seriously"] },
+  {
+    "ru": ["чё=что", "че ты=что ты", "че там=что там", "че за=что за", "че вы=что вы", "че он=что он", "чё-то=что-то", "че-то=что-то", "ничё=ничего", "ниче=ничего", "ща=сейчас", "щас=сейчас", "плиз=пожалуйста", "^норм$=всё в порядке", "всё норм=всё в порядке", "это норм=это нормально", "будет норм=будет нормально", "капец как=очень", "^капец=ужас", "^жесть=ого", "^офигеть=ого", "ни фига себе=ничего себе", "нифига себе=ничего себе", "^фигня=ерунда", "рофлишь=шутишь", "рофлю=шучу", "рофлит=шутит", "рофл=шутка", "не тупи$=быстрее"]
+  },
+  {
+    "de": ["krass$=unglaublich", "^kein Plan=keine Ahnung", "hab kein Plan=habe keine Ahnung", "hab keinen Plan=habe keine Ahnung", "hast du Bock=hast du Lust", "hab kein Bock=habe keine Lust", "hab keinen Bock=habe keine Lust", "^läuft$=alles klar"]
+  },
+  {
+    "fr": ["^c'est chaud, ils=c'est dangereux, ils", "^t'inquiète$=ne t'inquiète pas", "j'ai la flemme=je n'ai pas envie", "c'est abusé$=c'est exagéré", "de ouf=énormément", "^wesh$=salut", "chelou=bizarre", "relou=pénible", "suis vénère=suis énervé", "trop vénère=trop énervé"]
+  },
+  { "es": ["^qué pasada$=increíble", "no me jodas=no me lo puedo creer", "flipo=no me lo creo", "^venga$=vamos", "^vale$=de acuerdo"] },
+  { "pt": ["^bora$=vamos", "^valeu$=obrigado", "^beleza$=tudo bem", "tô ligado=eu sei", "que saco=que chato"] },
+  { "it": ["che figata=che bello", "figata=bellissimo", "^tranquillo$=non preoccuparti", "non ci sto dentro=non ce la faccio"] },
+  {
+    "pl": ["^siema$=cześć", "^siemka$=cześć", "^nara$=cześć", "^spoko$=nie ma sprawy", "ogarnę to=zajmę się tym", "ogarnij się=opanuj się", "^masakra$=okropne", "^sorka$=przepraszam"]
+  },
+  { "uk": ["^шо=що", "^ну шо=ну що", "шо ти=що ти", "шо там=що там", "^врятував$=ти мене врятував", "^капець=жах", "^блін=чорт", "^норм$=усе гаразд"] },
+  { "zh": ["牛逼=太厉害了", "卧槽=我的天", "^没事$=没关系", "太坑了=太差了", "坑队友=害队友", "咋=怎么", "^靠$=天啊"] },
+  { "ja": ["ナイス！助かったわ=よくやった！助けてくれてありがとう", "^助かったわ$=助けてくれてありがとう", "^お疲れ$=よくやった", "^乙$=お疲れ様", "ドンマイ=気にしないで", "^だるい$=面倒くさい", "ウケる=面白い"] },
+  { "ko": ["^나이스$=잘했어", "^대박$=대단하다", "^헐$=세상에", "개웃겨=너무 웃겨", "덕분에 살았다=네 덕분에 살았어", "^고고$=가자", "노잼=재미없어", "꿀잼=아주 재미있어", "빠져$=물러나"] }
 ]

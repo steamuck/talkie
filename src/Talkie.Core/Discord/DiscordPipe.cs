@@ -103,7 +103,7 @@ sealed partial class DiscordPipe : IDisposable
         catch (Exception e) when (e is IOException or EndOfStreamException or ObjectDisposedException or JsonException or InvalidOperationException or OperationCanceledException) { }
         finally
         {
-            foreach (var o in _open.Values) o.TrySetException(new IOException("Discord bağlantısı kapandı."));
+            foreach (var o in _open.Values) o.TrySetException(new IOException("Discord closed the connection."));
             _closed.TrySetResult();
         }
     }
@@ -126,7 +126,7 @@ sealed partial class DiscordPipe : IDisposable
         var head = new byte[8];
         await _pipe.ReadExactlyAsync(head, cancel);
         var length = BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(4));
-        if (length is < 0 or > 16 << 20) throw new IOException("Discord beklenmeyen bir yanıt verdi.");
+        if (length is < 0 or > 16 << 20) throw new IOException("Discord sent something unexpected.");
         var body = new byte[length];
         await _pipe.ReadExactlyAsync(body, cancel);
         using var doc = JsonDocument.Parse(length == 0 ? "{}"u8.ToArray() : body);

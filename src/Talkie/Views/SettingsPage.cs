@@ -1,221 +1,239 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Media;
-using Talkie.Models;
+using System.Windows.Documents;
 using Talkie.Audio;
 using Talkie.Discord;
 using Talkie.Engine;
 using Talkie.Model;
+using Talkie.Models;
 
 namespace Talkie.Views;
 
-/// <summary>All choices on one scrolling page. Every change is saved and applied at once.</summary>
+/// <summary>Every choice, in six sections. Each is saved and applied at once.</summary>
 public sealed class SettingsPage : UserControl
 {
     readonly Session _session;
-    readonly OverlayWindow _overlay;
-    /// <summary>The user wants a model that was skipped.</summary>
-    public event Action? ModelsWanted;
-    readonly StackPanel _root = new() { MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(30, 24, 30, 40) };
+    readonly Subtitles _subtitles;
+    readonly Downloads _downloads;
+    readonly StackPanel _chapters = new() { Width = 214, Margin = new(24, 26, 0, 0) };
+    readonly StackPanel _body = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 0, 0, 40) };
+    readonly ScrollViewer _scroll;
+    static string _section = "languages";
+
     Settings S => _session.Settings;
+    (string Key, Action Fill)[] Sections => [("languages", Tongues), ("power", Power), ("mine", Mine), ("voices", Voices), ("discord", DiscordSection), ("general", General)];
 
-    public SettingsPage(Session session, OverlayWindow overlay)
+    public SettingsPage(Session session, Subtitles subtitles, Downloads downloads)
     {
-        (_session, _overlay) = (session, overlay);
-        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _root, Focusable = false };
-        IsVisibleChanged += (_, _) => { if (IsVisible) Build(); };
-    }
-
-    void Apply() { S.Save(); _session.Refresh(); }
-    void Reload() { S.Save(); _session.ReloadEngine(); }
-    void Look() { S.Save(); _overlay.ApplyLook(); }
-
-    void Build()
-    {
-        _root.Children.Clear();
-        var languages = Languages.All.Select(l => (l.Name, l.Code)).ToArray();
-
-        Section("Diller");
-        Row("Bana şu dilde göster", "Herkesin sözü bu dile çevrilir.", Choice(languages, S.MyLanguage, v => { S.MyLanguage = v; Expect(v); }));
-        Row("Kanalda konuşulan diller", "Az dil seçmek hatayı azaltır. Türkçe, Rusça ve İngilizce en iyi anlaşılan dillerdir; başka bir dil eklemek ayrı bir model ister.", null);
-        var chips = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-        foreach (var l in Languages.All)
-        {
-            var chip = new ToggleButton { Content = l.Name, IsChecked = S.Expected.Contains(l.Code), Style = Res<Style>("Chip") };
-            void Changed()
-            {
-                if (chip.IsChecked == true) S.Expected.Add(l.Code); else S.Expected.Remove(l.Code);
-                if (S.Expected.Count == 0) { S.Expected.Add(S.MyLanguage); Build(); }
-                Reload();
-            }
-            chip.Checked += (_, _) => Changed();
-            chip.Unchecked += (_, _) => Changed();
-            chips.Children.Add(chip);
-        }
-        _root.Children.Add(chips);
-
-        Section("Altyazı penceresi");
-        Row("Özgün cümleyi de göster", null, Toggle(S.ShowOriginal, v => { S.ShowOriginal = v; Look(); }));
-        Row("Yazı boyutu", null, Slide(14, 38, 1, S.OverlayFont, v => $"{v:0}", v => { S.OverlayFont = v; Look(); }));
-        Row("Arka plan koyuluğu", null, Slide(0, 1, .02, S.OverlayShade, v => $"%{v * 100:0}", v => { S.OverlayShade = v; Look(); }));
-        Row("En çok satır", null, Slide(1, 8, 1, S.OverlayLines, v => $"{v:0}", v => { S.OverlayLines = (int)v; S.Save(); }));
-        Row("Ekranda kalma süresi", null, Slide(2, 20, 1, S.OverlaySeconds, v => $"{v:0} sn", v => { S.OverlaySeconds = v; S.Save(); }));
-        Row("Yeri ve boyutu", "Oyun kenarlıksız pencere kipinde olmalı. Tam ekran kipi hiçbir pencereyi üste almaz.", Push("Yerleştir", _overlay.BeginPlacing));
-
-        Section("Onları sesli dinle");
-        Row("Çevirileri kulaklığıma oku", "Her kişi farklı bir sesle konuşur.", Toggle(S.SpeakIncoming, v => { S.SpeakIncoming = v; Reload(); Build(); }));
-        if (S.SpeakIncoming)
-        {
-            Row("Çıkış aygıtı", null, Choice([("Varsayılan", ""), .. AudioDevices.Outputs().Select(d => (d.Name, d.Id))], S.HeadphonesId ?? "", v => { S.HeadphonesId = v.Length > 0 ? v : null; Apply(); }));
-            Row("Ses düzeyi", null, Slide(.1, 1.5, .05, S.SpeechVolume, v => $"%{v * 100:0}", v => { S.SpeechVolume = v; S.Save(); }));
-        }
-
-        Section("Benim sesim");
-        void Mine() { _session.MineChanged(S.Route != OutgoingRoute.Text); Build(); }
-        Row("Discord'da sözlerimi çevir", "Ekranını paylaşırken karşındakiler seni kendi dillerinde okur. Discord'da kendini susturursan Talkie de dinlemez.", Toggle(S.TranslateMeInCalls, v => { S.TranslateMeInCalls = v; Mine(); }));
-        Row("Masaüstü kipinde sözlerimi çevir", "Oyun ya da başka bir görüşme sırasında. Tek başına video izlerken kapalı kalsın.", Toggle(S.TranslateMe, v => { S.TranslateMe = v; Mine(); }));
-        if (S.TranslateMe || S.TranslateMeInCalls)
-        {
-            Row("Hangi dilde yazılsın", S.FollowTheirs ? "Kimin ne konuştuğu duyuldukça seçilir. İki dil konuşuluyorsa ikisi alt alta yazılır." : null, Choice([("Karşımdakilerin dili", "auto"), .. languages], S.FollowTheirs ? "auto" : S.TheirLanguage, v =>
-            {
-                S.FollowTheirs = v == "auto";
-                if (S.FollowTheirs) { Apply(); Build(); return; }
-                S.TheirLanguage = v;
-                Expect(v);
-                Build();
-            }));
-            if (S.FollowTheirs) Row("Daha kimse konuşmadıysa", null, Choice(languages, S.TheirLanguage, v => { S.TheirLanguage = v; Expect(v); }));
-            Row("Altyazıda adım", "Boş bırakırsan gelişmiş bağlantıda Discord'daki adın, yoksa Sen yazar.", Input(S.MyName ?? "", v => { S.MyName = v.Length > 0 ? v : null; Apply(); }));
-            Row("Çeviri nereye gitsin", S.Route switch
-            {
-                OutgoingRoute.Cable => AudioDevices.Cable() is { } c ? $"Oyunda ya da Discord'da mikrofon olarak {c.Microphone} seç." : "Sanal kablo yok. VB-CABLE vb-audio.com/Cable adresinden ücretsiz kurulur.",
-                _ => "Karşındakiler, paylaştığın ekrandan okur.",
-            }, Choice([("Yalnızca ekranda", "Text"), ("Sanal mikrofona", "Cable")], S.Route.ToString(), v => { S.Route = Enum.Parse<OutgoingRoute>(v); Reload(); Apply(); Build(); }));
-            Row("Mikrofon", null, Choice([("Varsayılan", ""), .. AudioDevices.Inputs().Select(d => (d.Name, d.Id))], S.MicrophoneId ?? "", v => { S.MicrophoneId = v.Length > 0 ? v : null; _session.MineChanged(microphone: true); }));
-            if (S.Route != OutgoingRoute.Text)
-            {
-                var voices = new StackPanel { Orientation = Orientation.Horizontal };
-                voices.Children.Add(Choice([.. Enumerable.Range(0, 10).Select(i => ($"Ses {i + 1}", i.ToString()))], S.MyVoice.ToString(), v => { S.MyVoice = int.Parse(v); Apply(); }, 110));
-                var listen = Push("Dinle", _session.PreviewVoice);
-                listen.Margin = new Thickness(8, 0, 0, 0);
-                listen.IsEnabled = _session.CanPreviewVoice;
-                listen.ToolTip = "Talkie çalışırken dinleyebilirsin";
-                ToolTipService.SetShowOnDisabled(listen, true);
-                voices.Children.Add(listen);
-                Row("Ses", null, voices);
-            }
-        }
-
-        Section("Performans");
-        Row("Çalışma yeri", "Otomatik, bilgisayarı ölçüp en uygununu seçer.", Choice([("Otomatik", "Auto"), ("Ekran kartı", "Gpu"), ("Yalnızca işlemci", "Cpu")], S.Device.ToString(), v => { S.Device = Enum.Parse<DeviceChoice>(v); Reload(); }));
-        var hasQuality = new ModelStore(Paths.Root).Has(ModelStore.Parts.First(p => p.Target == "quality.gguf"));
-        Row("Biten cümleyi cilala", hasQuality ? "Cümle bitince daha doğal bir çeviriyle değişir. Yaklaşık 2 GB ekran kartı belleği kullanır." : "Cilalama modeli indirilmemiş.", hasQuality
-            ? Choice([("Otomatik", "Auto"), ("Her zaman", "On"), ("Kapalı", "Off")], S.Polish.ToString(), v => { S.Polish = Enum.Parse<PolishChoice>(v); Reload(); })
-            : Push("İndir", () => ModelsWanted?.Invoke()));
-
-        Section("Discord");
-        Row("Gelişmiş bağlantı", "Çoğu kişiye gerekmez. Üst üste konuşanları tam ayırır, ama Discord'un geliştirici sayfasında kendi uygulamanı oluşturman gerekir. Adımlar KULLANIM.md dosyasında.", Toggle(S.DiscordByApp, v => { S.DiscordByApp = v; S.Save(); Build(); if (S.Mode == AppMode.Discord) _session.Restart(); }));
-        if (!S.DiscordByApp) { Shortcuts(); Credits(); return; }
-        Row("Application ID", "Discord'un sorusunu Yetkilendir ile onaylaman gerekir. Uygulama, Discord'da açık olan hesapla oluşturulmuş olmalı.", Input(S.DiscordApp ?? "", v =>
-        {
-            if (v.Length > 0 && !DiscordLink.IsClientId(v)) { _session.Tell("Application ID 17-20 rakamdan oluşur."); return; }
-            if (v == (S.DiscordApp ?? "")) return;
-            (S.DiscordApp, S.Pass) = (v.Length == 0 ? null : v, null);
-            _session.Tell("");
-            S.Save();
-        }));
-        Row("Sesleri sağa sola yerleştir", "Aynı anda konuşanlar böyle ayrılır. Discord'da herkesi hafifçe farklı bir yönden duyarsın. Kapatırsan üst üste konuşmalar karışır.", Toggle(S.SpreadVoices, v => { S.SpreadVoices = v; S.Save(); if (S.Mode == AppMode.Discord) _session.Restart(); }));
-
-        Shortcuts();
-        Credits();
-    }
-
-    void Shortcuts()
-    {
-        Section("Kısayollar");
-        Row("Başlat / durdur", null, new TextBlock { Text = "Ctrl + Alt + T", Foreground = Res<Brush>("Dim") });
-        Row("Altyazıyı aç / kapat", null, new TextBlock { Text = "Ctrl + Alt + O", Foreground = Res<Brush>("Dim") });
-    }
-
-    void Credits()
-    {
-        Section("Hakkında");
-        Row("Powered by mihu", "Türkçe konuşma tanıma mihu modeliyle, Rusça ve İngilizce GigaAM ile çalışır. Tüm lisanslar LISANSLAR.md dosyasında.", null);
-    }
-
-    void Expect(string language)
-    {
-        if (S.Expected.Contains(language)) { Apply(); return; }
-        S.Expected.Add(language);
-        Reload();
-        Apply();
+        (_session, _subtitles, _downloads) = (session, subtitles, downloads);
+        var all = new DockPanel();
+        DockPanel.SetDock(_chapters, Dock.Left);
+        all.Children.Add(_chapters);
+        all.Children.Add(_scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new(38, 22, 0, 0), Content = _body });
+        _scroll.SizeChanged += (_, e) => _body.Width = Math.Clamp(e.NewSize.Width - 80, 100, 720);
+        Content = all;
+        downloads.PropertyChanged += OnDownload;
+        session.PropertyChanged += OnSession;
         Build();
     }
 
-    T Res<T>(string key) => (T)FindResource(key);
+    /// <summary>Another page is shown now.</summary>
+    public void Leave() { _downloads.PropertyChanged -= OnDownload; _session.PropertyChanged -= OnSession; }
 
-    void Section(string title) => _root.Children.Add(new TextBlock { Text = title, Style = Res<Style>("Heading"), Margin = new Thickness(0, _root.Children.Count == 0 ? 0 : 26, 0, 6) });
+    void Again() { var at = _scroll.VerticalOffset; Build(); _scroll.ScrollToVerticalOffset(at); }
 
-    void Row(string label, string? help, FrameworkElement? control)
+    public void Build()
     {
-        var g = new Grid { MinHeight = 38, Margin = new Thickness(0, 3, 0, 3) };
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
-        text.Children.Add(new TextBlock { Text = label, FontSize = 14 });
-        if (help != null) text.Children.Add(new TextBlock { Text = help, Style = Res<Style>("Body"), FontSize = 12, Foreground = Res<Brush>("Faint"), LineHeight = 17 });
-        g.Children.Add(text);
-        if (control != null)
+        _chapters.Children.Clear();
+        foreach (var (key, _) in Sections)
         {
-            control.VerticalAlignment = VerticalAlignment.Center;
-            System.Windows.Automation.AutomationProperties.SetName(control, label);
-            Grid.SetColumn(control, 1);
-            g.Children.Add(control);
+            var c = new RadioButton { Content = Texts.T("section." + key), Style = Look.Find<Style>("Chapter"), GroupName = "Chapters", IsChecked = key == _section };
+            c.Checked += (_, _) => { _section = key; Fill(); _scroll.ScrollToTop(); };
+            _chapters.Children.Add(c);
         }
-        _root.Children.Add(g);
+        Fill();
     }
 
-    CheckBox Toggle(bool value, Action<bool> set)
+    void Fill()
     {
-        var c = new CheckBox { IsChecked = value, Style = Res<Style>("Switch") };
-        c.Checked += (_, _) => set(true);
-        c.Unchecked += (_, _) => set(false);
-        return c;
+        _progress = null;
+        _body.Children.Clear();
+        Add(Rows.Text(Look.Capitals(Texts.T("section." + _section)), "Headline", 0, 14));
+        Sections.First(s => s.Key == _section).Fill();
     }
 
-    ComboBox Choice((string Text, string Value)[] items, string value, Action<string> set, double width = 230)
+    void Add(UIElement e) => _body.Children.Add(e);
+    void Row(string key, FrameworkElement? control, string? help = null) => Add(Rows.Row(Texts.T(key), help ?? Texts.Find(key + ".help"), control));
+    void Heading(string key) => Add(Rows.Text(Texts.T(key), "Heading", 26, 4));
+
+    static (string, string)[] AllLanguages => [.. Languages.All.Select(l => (Texts.Name(l.Code), l.Code))];
+    static (string, string)[] Extras => [(Texts.T("extra.Auto"), "Auto"), (Texts.T("extra.On"), "On"), (Texts.T("extra.Off"), "Off")];
+
+    // ---- languages ---------------------------------------------------------------------------------------------------
+
+    void Tongues()
     {
-        var c = new ComboBox { Width = width };
-        foreach (var (text, _) in items) c.Items.Add(text);
-        c.SelectedIndex = Math.Max(0, Array.FindIndex(items, i => i.Value == value));
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) set(items[c.SelectedIndex].Value); };
-        return c;
+        Row("live.into", Rows.Choice(AllLanguages, S.MyLanguage, v => { S.MyLanguage = v; _session.EngineChanged(); }));
+        Row("live.spoken", null);
+        Add(Rows.Chips(Languages.All.Select(l => (Texts.Name(l.Code), S.Expected.Contains(l.Code), (Action<bool>)(on =>
+        {
+            if (on) S.Expected.Add(l.Code); else S.Expected.Remove(l.Code);
+            if (S.Expected.Count == 0) S.Expected.Add(S.MyLanguage);
+            _session.EngineChanged();
+            Again();
+        })))));
+        Add(Rows.Rule());
+        Row("language.familiar", Rows.Toggle(S.Familiar, v => { S.Familiar = v; _session.EngineChanged(); }));
     }
 
-    FrameworkElement Slide(double min, double max, double step, double value, Func<double, string> show, Action<double> set)
+    // ---- power -------------------------------------------------------------------------------------------------------
+
+    void Power()
     {
-        var p = new StackPanel { Orientation = Orientation.Horizontal };
-        var s = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 2, TickFrequency = step, IsSnapToTickEnabled = true, Value = value, Width = 170, VerticalAlignment = VerticalAlignment.Center };
-        var t = new TextBlock { Text = show(value), Width = 46, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Foreground = Res<Brush>("Dim"), Margin = new Thickness(12, 0, 0, 0) };
-        s.ValueChanged += (_, e) => { t.Text = show(e.NewValue); set(e.NewValue); };
-        p.Children.Add(s);
-        p.Children.Add(t);
-        return p;
+        Add(Rows.Text(Texts.T("power.text"), "Body", 0, 14));
+        var suggested = Hardware.Suggest();
+        foreach (var level in (PowerLevel[])[PowerLevel.Auto, PowerLevel.Light, PowerLevel.Balanced, PowerLevel.High, PowerLevel.Max])
+        {
+            var title = new TextBlock { FontSize = 16, FontWeight = FontWeights.Bold };
+            title.Inlines.Add(Texts.T("level." + level));
+            if (level == PowerLevel.Auto || level == suggested) title.Inlines.Add(new Run("   " + (level == PowerLevel.Auto ? Texts.T("level." + suggested) : Texts.T("power.fits"))) { FontSize = 13, Foreground = Look.Find<System.Windows.Media.Brush>("Accent") });
+            var tile = Rows.Tile("Level", S.Level == level, () => { S.Level = level; _session.EngineChanged(); Again(); }, title, Rows.Text(Texts.T($"level.{level}.help"), "Small", 2));
+            tile.Margin = new(0, 0, 0, 8);
+            Add(tile);
+        }
+        Add(_report = Rows.Text("", "Small", 4, 4));
+        Report();
+        Row("power.graphics", Rows.Choice(Extras, S.Graphics.ToString(), v => { S.Graphics = Enum.Parse<Extra>(v); _session.EngineChanged(); Again(); }));
+        Row("power.polish", Rows.Choice(Extras, S.Polish.ToString(), v => { S.Polish = Enum.Parse<Extra>(v); _session.EngineChanged(); Again(); }));
+        Models();
+    }
+    TextBlock? _report;
+
+    void Report()
+    {
+        if (_report == null || _section != "power") return;
+        _report.Text = _session.Report is not { } r ? Texts.T("power.later") : Texts.T("power.now", Texts.T("level." + r.Level)) +
+            string.Concat(new[] { (r.TurkishCheck, "model.check"), (r.Card, "model.card"), (r.Polish, "model.polish"), (r.Voice, "model.voice") }.Where(x => x.Item1).Select(x => "\n+ " + Texts.T(x.Item2))) + (r.Crowded ? "\n" + Texts.T("power.crowded") : "");
     }
 
-    Button Push(string text, Action act)
+    void OnSession(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(Session.Report)) Report(); }
+
+    ProgressBar? _progress;
+
+    void Models()
     {
-        var b = new Button { Content = text, Style = Res<Style>("Quiet") };
-        b.Click += (_, _) => act();
-        return b;
+        Heading("power.models");
+        foreach (var (part, essential) in _downloads.Wanted)
+        {
+            var (have, declined) = (_downloads.Has(part), S.Declined.Contains(part.Target));
+            FrameworkElement state;
+            if (_downloads.Now == part)
+            {
+                state = _progress = new ProgressBar { Width = 130, Maximum = 1, Value = _downloads.Share };
+            }
+            else if (have) state = Rows.Drawing("check", "Ok");
+            else if (essential) state = Rows.Text(Downloads.Size(part.Size), "Small");
+            // What only makes the result better is the user's decision.
+            else state = Rows.Line(Rows.Text(Downloads.Size(part.Size), "Small"), Rows.Toggle(!declined, on =>
+            {
+                if (on) S.Declined.Remove(part.Target); else S.Declined.Add(part.Target);
+                S.Save();
+                if (on) _downloads.FetchExtras(); else if (_downloads.Now == part) _downloads.Cancel();
+            }));
+            Add(Rows.Row(_downloads.Describe(part), part.Model, state));
+        }
+        if (_downloads.Error is { } error) Add(Rows.Text(error.ToString(), "Small", 4, 4).With(TextBlock.ForegroundProperty, "Danger"));
+        if (!_session.IsActive && _downloads.Leftovers() is { Size: > 0 } old) Row("power.leftovers", Rows.Push(Texts.T("power.delete", Downloads.Size(old.Size)), () => { _downloads.DeleteLeftovers(); Again(); }));
     }
 
-    TextBox Input(string value, Action<string> set)
+    void OnDownload(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        var t = new TextBox { Text = value, Width = 230 };
-        t.LostFocus += (_, _) => set(t.Text.Trim());
-        return t;
+        if (_section != "power") return;
+        if (e.PropertyName == nameof(Downloads.Share)) { if (_progress != null) _progress.Value = _downloads.Share; }
+        else Again();
+    }
+
+    // ---- the user's own voice ----------------------------------------------------------------------------------------
+
+    void Mine()
+    {
+        Row("mine.hear", Rows.Toggle(S.HearMe, v => { _session.Switch(Origin.Me, v); Again(); }));
+        if (!S.HearMe) return;
+        Row("mine.target", Rows.Choice([(Texts.T("mine.theirs"), "auto"), .. AllLanguages], S.FollowTheirs ? "auto" : S.TheirLanguage, v =>
+        {
+            S.FollowTheirs = v == "auto";
+            if (v != "auto") S.TheirLanguage = v;
+            _session.MineChanged(v != "auto");
+            Again();
+        }), S.FollowTheirs ? null : "");
+        if (S.FollowTheirs) Row("mine.first", Rows.Choice(AllLanguages, S.TheirLanguage, v => { S.TheirLanguage = v; _session.MineChanged(true); }));
+        Row("mine.name", Rows.Input(S.MyName ?? "", Texts.T("person.me"), v => { S.MyName = v.Length > 0 ? v : null; _session.MineChanged(); }));
+        Row("mine.microphone", Rows.Choice([(Texts.T("audio.default"), ""), .. AudioDevices.Inputs().Select(d => (d.Name, d.Id))], S.MicrophoneId ?? "", v => { S.MicrophoneId = v.Length > 0 ? v : null; _session.MineChanged(microphone: true); }));
+        Row("mine.route", Rows.Choice([(Texts.T("route.Text"), "Text"), (Texts.T("route.Cable"), "Cable")], S.Route.ToString(), v => { S.Route = Enum.Parse<OutgoingRoute>(v); _session.MineChanged(true, true); Again(); }),
+            S.Route == OutgoingRoute.Text ? Texts.T("route.Text.help") : AudioDevices.Cable() is { } c ? Texts.T("route.Cable.help", c.Microphone) : Texts.T("route.nocable"));
+        if (S.Route == OutgoingRoute.Text) return;
+        var listen = Rows.Push(Texts.T("mine.listen"), _session.PreviewVoice);
+        listen.IsEnabled = _session.CanPreviewVoice;
+        listen.ToolTip = Texts.T("mine.listen.help");
+        ToolTipService.SetShowOnDisabled(listen, true);
+        Row("mine.voice", Rows.Line(Rows.Choice([.. Enumerable.Range(0, 10).Select(i => (Texts.T("mine.voice.n", i + 1), i.ToString()))], S.MyVoice.ToString(), v => { S.MyVoice = int.Parse(v); _session.MineChanged(); }, 130), listen));
+    }
+
+    // ---- reading aloud -----------------------------------------------------------------------------------------------
+
+    void Voices()
+    {
+        var able = SpeechSynthesizer.Supports(S.MyLanguage);
+        Row("voices.read", Rows.Toggle(S.SpeakIncoming, v => { S.SpeakIncoming = v; _session.EngineChanged(); Again(); }), able ? null : Texts.T("voices.unable", Texts.Name(S.MyLanguage)));
+        if (!S.SpeakIncoming) return;
+        Row("voices.output", Rows.Choice([(Texts.T("audio.default"), ""), .. AudioDevices.Outputs().Select(d => (d.Name, d.Id))], S.HeadphonesId ?? "", v => { S.HeadphonesId = v.Length > 0 ? v : null; S.Save(); _session.Refresh(); }));
+        Row("voices.volume", Rows.Slide(.1, 1.5, .05, S.SpeechVolume, Percent, v => { S.SpeechVolume = v; S.Save(); }));
+    }
+
+    static string Percent(double v) => v.ToString("P0", Texts.Culture);
+
+    // ---- Discord -----------------------------------------------------------------------------------------------------
+
+    void DiscordSection()
+    {
+        Add(Rows.Text(Texts.T("discord.easy"), "Body", 0, 8));
+        Row("discord.advanced", Rows.Toggle(S.DiscordByApp, v => { S.DiscordByApp = v; S.Save(); _session.Restart(); Again(); }));
+        if (!S.DiscordByApp) return;
+        Row("discord.appid", Rows.Input(S.DiscordApp ?? "", "123456789012345678", v =>
+        {
+            if (v.Length > 0 && !DiscordLink.IsClientId(v)) { _session.Tell(new("discord.badid")); return; }
+            if (v == (S.DiscordApp ?? "")) return;
+            (S.DiscordApp, S.Pass) = (v.Length == 0 ? null : v, null);
+            _session.Tell(null);
+            S.Save();
+        }));
+        Row("discord.spread", Rows.Toggle(S.SpreadVoices, v => { S.SpreadVoices = v; S.Save(); _session.Restart(); }));
+    }
+
+    // ---- the program itself ------------------------------------------------------------------------------------------
+
+    void General()
+    {
+        Row("general.language", Rows.Choice([.. Languages.All.Select(l => (l.Own, l.Code))], Texts.Language, v => { S.Language = v; S.Save(); Look.Use(S.Dark, v); }));
+        Row("general.theme", Rows.Choice([(Texts.T("theme.system"), ""), (Texts.T("theme.dark"), "True"), (Texts.T("theme.light"), "False")], S.Dark?.ToString() ?? "", v => { S.Dark = v.Length == 0 ? null : bool.Parse(v); S.Save(); Look.Use(S.Dark, S.Language); }));
+        Row("general.start", Rows.Toggle(S.StartAtOnce, v => { S.StartAtOnce = v; S.Save(); }));
+        Heading("general.keys");
+        Row("general.keys.start", Rows.Text("Ctrl + Alt + T", "Body"));
+        Row("general.keys.overlay", Rows.Text("Ctrl + Alt + O", "Body"));
+        Heading("general.about");
+        var version = typeof(SettingsPage).Assembly.GetName().Version!;
+        Row("general.version", Rows.Text(version.ToString(3), "Body"));
+        Row("general.licences", Rows.Push(Texts.T("general.open"), () => Open(Path.Combine(Paths.Root, "LISANSLAR.md"))));
+        Add(Rows.Line(Link("Powered by mihu", "https://huggingface.co/mihuai/turkish-stt-66m-v2"), Link("Powered by balbal", "https://github.com/erayyap/balbal")));
+    }
+
+    static Button Link(string text, string address) => Rows.Push(text, () => Open(address), "Quiet");
+
+    static void Open(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception) { }
     }
 }

@@ -8,7 +8,6 @@ public enum CaptionStage { Live, Final, Polished }
 /// <param name="LatencyMs">Time from the newest audio in this text until the caption was ready.</param>
 public sealed record Caption(int Track, long Id, string? Language, string Source, string Translation, int Stable, CaptionStage Stage, int LatencyMs, string Second = "");
 
-/// <param name="Name">Shown to the quality model as the speaker of earlier lines.</param>
 /// <param name="Language">Fixed language code, or null to detect among <see cref="EngineSettings.Expected"/>.</param>
 /// <param name="Target">Language the speech is translated into.</param>
 /// <param name="Second">Another language the speech is translated into, right after the first.</param>
@@ -17,24 +16,46 @@ public sealed record Caption(int Track, long Id, string? Language, string Source
 /// <param name="Likely">What this speaker spoke last time. Tried first, but not taken for granted.</param>
 public sealed record TrackSettings(string Name, string? Language, string Target, bool Speak = false, int Voice = 0, string? Likely = null, string? Second = null);
 
+/// <summary>How much of the computer Talkie may use. Every level translates with the same model.</summary>
+public enum PowerLevel { Auto, Light, Balanced, High, Max }
+
+/// <summary>Whether an extra is used: where it fits, always, or never.</summary>
+public enum Extra { Auto, On, Off }
+
 public sealed record EngineSettings
 {
     public required string Root { get; init; }
-    public DeviceChoice Device { get; init; }
-    public PolishChoice Polish { get; init; }
-    /// <summary>GPU for the model of all languages but Turkish, Russian and English, -1 = CPU. Those three never need one.</summary>
-    public int AsrGpu { get; init; } = -1;
-    /// <summary>GPU for the quality translator, -1 = off.</summary>
-    public int QualityGpu { get; init; } = -1;
-    /// <summary>Look-ahead of that model in 80 ms frames.</summary>
-    public int RightContext { get; init; } = 3;
-    /// <summary>How many people are listened to at the same time.</summary>
-    public int Listeners { get; init; } = 2;
-    /// <summary>Processor threads for one Russian or English sentence.</summary>
-    public int ListenThreads { get; init; } = 1;
-    public int TranslatorThreads { get; init; } = 2;
+    public PowerLevel Level { get; init; }
+    /// <summary>Whether the graphics card may help.</summary>
+    public Extra Graphics { get; init; }
+    /// <summary>Whether finished sentences are rewritten by a language model on the graphics card.</summary>
+    public Extra Polish { get; init; }
     public bool Speech { get; init; }
+    /// <summary>Translations address one person the way friends do.</summary>
+    public bool Familiar { get; init; } = true;
     public IReadOnlyList<string> Expected { get; init; } = ["tr", "ru", "en"];
+
+    // The rest is decided by Hardware.Choose.
+
+    public Pace Pace { get; init; } = new(.9f, .32f, 1.5f, 2);
+    /// <summary>Processor threads for one hearing.</summary>
+    public int ListenThreads { get; init; } = 1;
+    /// <summary>Processor threads for the second Turkish listener, 0 = none.</summary>
+    public int CheckThreads { get; init; }
+    public int TranslatorThreads { get; init; } = 2;
+    /// <summary>The model of many languages also hears Russian and English, which a smaller one could do as well.</summary>
+    public bool Strong { get; init; }
+    /// <summary>The second listener for other languages runs on the graphics card.</summary>
+    public bool Card { get; init; }
+    /// <summary>Graphics card for the rewriting, -1 = off.</summary>
+    public int QualityGpu { get; init; } = -1;
+    /// <summary>Bytes on that card.</summary>
+    public long CardMemory { get; init; }
 }
+
+/// <summary>What the engine runs with on this computer.</summary>
+/// <param name="Load">Part of the computer that one speaker keeps busy.</param>
+/// <param name="Crowded">A helper stays away from the graphics card because its memory is full.</param>
+public sealed record EngineReport(PowerLevel Level, double Load, bool TurkishCheck, bool Card, bool Polish, bool Voice, bool Crowded = false);
 
 public sealed record EngineStats(int Tracks, int Speaking, double AsrLoad, double BacklogMs, double TranslateMs, double PolishMs);

@@ -24,7 +24,7 @@ public sealed class EngineClient : IDisposable
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = settings.Root };
         foreach (var a in (string[])["--engine", toEngine.GetClientHandleAsString(), fromEngine.GetClientHandleAsString(), Environment.ProcessId.ToString()]) start.ArgumentList.Add(a);
         start.Environment["OMP_WAIT_POLICY"] = "PASSIVE";
-        _process = Process.Start(start) ?? throw new InvalidOperationException("Motor başlatılamadı.");
+        _process = Process.Start(start) ?? throw new InvalidOperationException("The engine did not start.");
         toEngine.DisposeLocalCopyOfClientHandle();
         fromEngine.DisposeLocalCopyOfClientHandle();
         _wire = new Wire(fromEngine, toEngine);

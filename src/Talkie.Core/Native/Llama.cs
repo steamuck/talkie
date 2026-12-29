@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Talkie.Native;
 
-/// <summary>Minimal bindings for the llama.dll that ships with NeMo-Speech.cpp 0.4 (llama.cpp commit 1715275).</summary>
+/// <summary>Minimal bindings for the llama.dll in native/vulkan: llama.cpp at commit 1715275, as built for NeMo-Speech.cpp 0.4.</summary>
 static unsafe partial class Llama
 {
     const string Lib = "llama", Ggml = "ggml", GgmlBase = "ggml-base";
@@ -74,6 +74,7 @@ static unsafe partial class Llama
     }
 }
 
+/// <param name="FreeBytes">What this program may still take, even if Windows had to push other programs out.</param>
 public sealed record GpuDevice(int Index, string Name, bool Discrete, long FreeBytes, long TotalBytes);
 
 public static unsafe class GpuInfo

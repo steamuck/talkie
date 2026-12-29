@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
@@ -11,6 +10,8 @@ public sealed record AudioDevice(string Id, string Name);
 public sealed record VirtualCable(string Id, string Name, string Microphone);
 
 /// <param name="Exe">File name, the stable identity of an application across restarts.</param>
+/// <param name="Pid">The process whose tree holds all of its sound.</param>
+/// <param name="Active">Its player is running, whether anything can be heard or not.</param>
 public sealed record AudioApp(string Exe, string Name, string? Path, int Pid, bool Active);
 
 public static class AudioDevices
@@ -67,41 +68,7 @@ public static class AudioDevices
     }
 
     /// <summary>Programs that opened an audio stream on any output, those making sound right now first.</summary>
-    public static List<AudioApp> Apps()
-    {
-        var tree = ProcessTree.Snapshot();
-        var found = new Dictionary<string, AudioApp>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            using var e = new MMDeviceEnumerator();
-            foreach (var d in e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-                using (d)
-                {
-                    var sessions = d.AudioSessionManager.Sessions;
-                    for (var i = 0; i < sessions.Count; i++)
-                    {
-                        using var s = sessions[i];
-                        var pid = (int)s.GetProcessID;
-                        if (pid is 0 or 4 || s.IsSystemSoundsSession || !tree.TryGetValue(pid, out var p)) continue;
-                        var root = ProcessTree.Root(pid, tree);
-                        if (root == Environment.ProcessId || pid == Environment.ProcessId) continue;
-                        var active = s.State == AudioSessionState.AudioSessionStateActive;
-                        if (found.TryGetValue(p.Exe, out var known) && (known.Active || !active)) continue;
-                        var path = ProcessTree.PathOf(pid);
-                        found[p.Exe] = new(p.Exe, DisplayName(p.Exe, path), path, root, active);
-                    }
-                }
-        }
-        catch (COMException) { }
-        return [.. found.Values.OrderByDescending(a => a.Active).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)];
-    }
-
-    static string DisplayName(string exe, string? path)
-    {
-        try { if (path != null && FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 1 and < 48 } name) return name.Trim(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return System.IO.Path.GetFileNameWithoutExtension(exe);
-    }
+    public static IReadOnlyList<AudioApp> Apps() => new SoundSources().Look() ?? [];
 
     /// <summary>The instance that plays sound when a program runs several times, otherwise any instance.</summary>
     public static int? FindPid(string exe)

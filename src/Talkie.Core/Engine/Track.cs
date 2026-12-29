@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Talkie.Engine;
 
@@ -8,8 +10,11 @@ interface ITrackSink
     void Speaking(Track track, bool active);
     /// <summary>The open sentence grew. <paramref name="settled"/> is the part whose last word is known to be complete.</summary>
     void Open(Track track, long id, string? language, string text, string settled, long stamp);
-    void Closed(Track track, long id, string? language, string text, long stamp);
+    /// <param name="checking">The second listener is still at it; the same sentence is closed once more when it is done.</param>
+    void Closed(Track track, long id, string? language, string text, long stamp, bool checking);
     void Withdrawn(Track track, long id);
+    /// <summary>The second listener has an answer for this speaker.</summary>
+    void Wake();
 }
 
 /// <summary>
@@ -19,37 +24,39 @@ interface ITrackSink
 sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<string> expected, ITrackSink sink) : IDisposable
 {
     const int Frame = VadModel.FrameSamples, Rate = 16000;
-    const int PreRollFrames = 20, EndQuiet = Rate * 48 / 100, Breath = Rate * 19 / 100, SoftLimit = Rate * 25, HardLimit = Rate * 40, ReplayLimit = Rate * 12;
-    static readonly long MergeWindow = Stopwatch.Frequency;
+    const int PreRollFrames = 20, EndQuiet = Rate * 48 / 100, Breath = Rate * 19 / 100;
+    /// <summary>Endless speech is cut at a breath first, later at any gap, and at last anywhere.</summary>
+    const int BreathLimit = Rate * 10, GapLimit = Rate * 18, HardLimit = Rate * 30;
+    static readonly long MergeWindow = Stopwatch.Frequency, Patience = Stopwatch.Frequency * 4;
     const int MergeWords = 12;
-    /// <summary>Below this the recogniser only made something up from noise or mumbling; nothing is better than nonsense.</summary>
-    const float Nonsense = -.95f;
     static long _nextCaption;
+
+    /// <param name="Prefix">What the caption said before this utterance continued it.</param>
+    sealed record Part(long Id, string Prefix, string Text);
 
     sealed class Utterance
     {
         public required ISpeechStream Stream;
-        /// <summary>Language the stream was opened with; null = automatic.</summary>
-        public string? Language;
-        public List<float>? Audio = [];
+        public readonly List<float> Audio = [];
         public string Text = "", Prefix = "";
-        public int SegmentStart, Samples, Voiced, Quiet, Restarts, Probes, ProbeAt = Rate * 5 / 4;
+        public int SegmentStart, Quiet;
         public long CaptionId;
         /// <summary>Leading characters that stay as they are.</summary>
         public int Fixed;
         public float Sure;
         public bool Unchanged, Shown, Paused;
-        /// <summary>A model made for this one language does not understand what it hears.</summary>
-        public bool Lost => Unsure(Language, Sure);
-        public static bool Unsure(string? language, float sure) => sure < (language == "tr" ? -.72f : -.42f);
-        public string? Tag;
-        /// <summary>The recogniser itself found out what <see cref="Tag"/> says.</summary>
-        public bool Decided;
+        public string? Language;
+        public IReadOnlyList<(int Char, int Sample)> Times = [];
+        /// <summary>Samples at the beginning whose captions are finished.</summary>
+        public int Closed;
         /// <summary>The unfinished sentence this utterance continues.</summary>
-        public (long Id, string Text, string? Language, long At)? Before;
-        /// <summary>Far fewer letters than anybody speaks: the sign of a wrong language prompt, which mumbles instead of failing.</summary>
-        public bool Thin => LanguageGuess.Letters(Text) < (Voiced - Rate * 6 / 10) * 5 / Rate;
+        public Unfinished? Before;
+        public Check? Check;
+        public readonly List<Part> Parts = [];
     }
+
+    sealed record Unfinished(long Id, string Text, string? Language, long At);
+    sealed record Waiting(Check Check, List<Part> Parts, string? Language, long Stamp, long Since);
 
     readonly Lock _gate = new();
     readonly Queue<(float[] Samples, long Stamp)> _inbox = new();
@@ -57,19 +64,22 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
     readonly float[] _frame = new float[Frame];
     readonly float[][] _preRoll = [.. Enumerable.Range(0, PreRollFrames).Select(_ => new float[Frame])];
     readonly float[] _silence = new float[Frame];
+    readonly List<Waiting> _waiting = [];
     long _lastArrival, _silenceFed;
     int _fill, _preCount, _preNext, _speechFrames, _queued;
     long _stamp;
     readonly float[] _louder = new float[Frame];
     float _level = .001f;
     Utterance? _now;
-    string? _locked;
-    (long Id, string Text, string? Language, long At)? _carry;
+    string? _usual = settings.Likely is { } l && expected.Contains(l) ? l : null;
+    Unfinished? _carry;
 
     public int Id => id;
     public TrackSettings Settings { get; set; } = settings;
     public bool Closing { get; set; }
     public bool IsSpeaking => _now != null;
+    /// <summary>A sentence is still with the second listener.</summary>
+    public bool Pending => _waiting.Count > 0;
     int _claimed;
     /// <summary>One thread at a time works on a speaker. A track that was disposed of is never given back.</summary>
     public bool Claim() => Interlocked.CompareExchange(ref _claimed, 1, 0) == 0;
@@ -83,11 +93,12 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
     }
 
     /// <summary>Forgets the detected language, for example after the user changed the settings or somebody else speaks.</summary>
-    public void Relearn() => _locked = Settings.Likely is { } l && expected.Contains(l) ? l : null;
+    public void Relearn() => _usual = Settings.Likely is { } l && expected.Contains(l) ? l : null;
 
     /// <summary>Handles everything that arrived. Returns false when there was nothing to do.</summary>
     public bool Pump(Recognizer asr)
     {
+        if (_waiting.Count > 0) Improve(asr);
         var worked = false;
         while (true)
         {
@@ -143,22 +154,29 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
             return;
         }
         Append(_frame);
-        if (p > .5f) { _now.Quiet = 0; _now.Voiced += Frame; }
-        else if (p < .35f) _now.Quiet += Frame;
+        var u = _now;
+        if (p > .5f) u.Quiet = 0;
+        else if (p < .35f) u.Quiet += Frame;
         // Listening to the sentence now, while waiting whether it goes on, makes the finished text appear without delay.
-        if (p >= .35f) _now.Paused = false;
-        else if (_now.Quiet >= Breath && !_now.Paused) { _now.Paused = true; _now.Stream.Pause(); }
-        if (_now.Quiet >= EndQuiet || _now.Samples > SoftLimit && _now.Quiet >= Frame * 3 || _now.Samples > HardLimit) End(asr);
+        if (p >= .35f && u.Paused) { u.Paused = false; u.Check?.Cancel(); u.Check = null; }
+        else if (p < .35f && u.Quiet >= Breath && !u.Paused)
+        {
+            u.Paused = true;
+            u.Stream.Pause();
+            Decode(asr);
+            u.Check = asr.Second.Start(CollectionsMarshal.AsSpan(u.Audio)[u.Closed..], u.Language, sink.Wake);
+        }
+        var length = u.Audio.Count;
+        if (u.Quiet >= EndQuiet || length > BreathLimit && u.Quiet >= Breath || length > GapLimit && u.Quiet >= Frame * 3 || length > HardLimit) End(asr);
     }
 
     void Begin(Recognizer asr)
     {
-        var language = Settings.Language ?? (asr.Decides ? null : _locked);
-        _now = new Utterance { Stream = asr.Open(language, _locked), Language = language, Decided = asr.Decides && Settings.Language == null, CaptionId = Interlocked.Increment(ref _nextCaption), Voiced = Frame * 2 };
+        _now = new Utterance { Stream = asr.Open(Settings.Language, _usual), Language = Settings.Language, CaptionId = Interlocked.Increment(ref _nextCaption) };
         if (_carry is { } c && Stopwatch.GetTimestamp() - c.At < MergeWindow && !Settings.Speak)
         {
             _now.CaptionId = c.Id;
-            _now.Prefix = c.Text + " ";
+            _now.Prefix = c.Text;
             _now.Before = c;
         }
         _carry = null;
@@ -169,14 +187,8 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
 
     void Append(float[] frame)
     {
-        var u = _now!;
-        u.Stream.Push(frame);
-        u.Samples += Frame;
-        if (u.Audio != null)
-        {
-            u.Audio.AddRange(frame);
-            if (u.Audio.Count > ReplayLimit) u.Audio = null;
-        }
+        _now!.Stream.Push(frame);
+        _now.Audio.AddRange(frame);
     }
 
     void Decode(Recognizer asr)
@@ -185,8 +197,13 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
         var decoded = false;
         while (u.Stream.Next() is { } r) { Take(u, r); decoded = true; }
         if (!decoded) return;
-        if (CheckLanguage(asr, u)) while (u.Stream.Next() is { } r) Take(u, r);
-        Publish(u, false);
+        Publish(u, false, asr.Second.Knows(u.Language));
+        if (u.Parts.Count == 0) return;
+        // Sentences that ended while the speaker went on are heard again right away.
+        var end = Gap(u);
+        var check = asr.Second.Start(CollectionsMarshal.AsSpan(u.Audio)[u.Closed..end], u.Language, sink.Wake);
+        u.Closed = end;
+        Wait(u, check);
     }
 
     static void Take(Utterance u, AsrResult r)
@@ -195,120 +212,59 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
         u.Text = r.Text;
         u.Fixed = r.Fixed;
         u.Sure = r.Sure;
-        u.Tag = r.Language ?? u.Tag;
+        u.Times = r.Times ?? [];
+        u.Language = r.Language ?? u.Language;
     }
 
-    /// <summary>
-    /// The recogniser is most accurate when told the language, and goes silent when told the wrong one. Both cases are
-    /// repaired by replaying the buffered speech, which runs many times faster than real time.
-    /// </summary>
-    bool CheckLanguage(Recognizer asr, Utterance u)
+    /// <summary>Remembers the captions just closed until the second listener has heard them.</summary>
+    void Wait(Utterance u, Check? check)
     {
-        if (asr.Decides || Settings.Language != null || u.Audio == null || u.SegmentStart > 0 || u.Restarts >= 2) return false;
-        var heard = LanguageGuess.Detect(u.Text, expected);
-        // The speaker was recognised in the middle of the sentence, and with them the language they usually speak.
-        if (u.Language == null && heard == null && _locked is { } usual && u.Restarts == 0) return Restart(asr, u, usual);
-        // Either automatic mode is still guessing, or the speaker switched languages and the locked prompt hears nothing.
-        if ((heard == null && u.Language == null || u.Thin || u.Lost || LanguageGuess.Doubtful(u.Text)) && u.Voiced >= u.ProbeAt && u.Probes < 2)
+        if (check != null) _waiting.Add(new(check, [.. u.Parts], u.Language, _stamp, Stopwatch.GetTimestamp()));
+        else foreach (var p in u.Parts) sink.Closed(this, p.Id, u.Language, Join(p.Prefix, p.Text, u.Language), _stamp, false);
+        u.Parts.Clear();
+    }
+
+    /// <summary>The quietest moment between the last word that is finished and the next one.</summary>
+    static int Gap(Utterance u)
+    {
+        int from = u.Closed, to = u.Audio.Count;
+        foreach (var (at, sample) in u.Times)
         {
-            u.ProbeAt = u.Voiced * 5 / 2;
-            return Probe(asr, u, false);
+            if (at < u.SegmentStart) from = Math.Max(from, sample);
+            else { to = Math.Min(to, sample + Rate / 10); break; }
         }
-        if (heard != null)
+        // Streaming models name the moment a little late.
+        from = Math.Max(u.Closed, from - Rate / 5);
+        var audio = CollectionsMarshal.AsSpan(u.Audio);
+        const int window = Rate / 20;
+        var (best, least) = (Math.Clamp(to, u.Closed, u.Audio.Count), float.MaxValue);
+        for (var i = from; i + window <= to; i += window / 4)
         {
-            var before = u.Language;
-            _locked = heard;
-            if (before == heard) return false;
-            // Automatic mode already transcribes English as well as the fixed prompt does.
-            if (before == null && heard == "en") { u.Language = heard; return false; }
-            return Restart(asr, u, heard);
+            var sum = 0f;
+            foreach (var x in audio.Slice(i, window)) sum += x * x;
+            if (sum < least) (least, best) = (sum, i + window / 2);
         }
-        return false;
-    }
-
-    bool Restart(Recognizer asr, Utterance u, string? language)
-    {
-        Replace(u, Replay(asr, u, language), language);
-        u.Restarts++;
-        return true;
-    }
-
-    static ISpeechStream Replay(Recognizer asr, Utterance u, string? language)
-    {
-        var stream = asr.Open(language);
-        stream.Push(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(u.Audio));
-        return stream;
-    }
-
-    static void Replace(Utterance u, ISpeechStream stream, string? language)
-    {
-        u.Stream.Dispose();
-        (u.Stream, u.Language, u.Text, u.Tag) = (stream, language, "", null);
-    }
-
-    /// <summary>
-    /// Lets the expected languages compete on the same audio. With the wrong prompt the recogniser stays almost silent,
-    /// so the one that wrote most, preferably in words of its own language, is the one being spoken.
-    /// </summary>
-    bool Probe(Recognizer asr, Utterance u, bool finish)
-    {
-        u.Probes++;
-        if (expected.Count > 5) return u.Language != null && Restart(asr, u, null);
-        ISpeechStream? winner = null;
-        string? language = null;
-        var (best, text, sure) = (0, "", false);
-        foreach (var candidate in expected)
-        {
-            var stream = Replay(asr, u, candidate);
-            var last = "";
-            var surety = 0f;
-            string? tag = null;
-            if (finish) stream.Finish();
-            while (stream.Next() is { } r) { (last, surety, tag) = (r.Text, r.Sure, r.Language); if (r.IsFinal) break; }
-            var heard = LanguageGuess.Detect(last, expected);
-            var letters = LanguageGuess.Letters(last);
-            // Russian and English share a model, which decides by itself in which of them it writes.
-            var lost = Utterance.Unsure(candidate, surety) || Recognizer.Special(candidate) && tag != null && tag != candidate;
-            var fits = heard == candidate && !lost && !LanguageGuess.Doubtful(last);
-            var score = letters + (fits ? 15 : lost || heard != null && heard != candidate ? -15 : 0);
-            if (letters > 0 && score > best)
-            {
-                winner?.Dispose();
-                (winner, language, best, text, sure) = (stream, candidate, score, last, fits);
-            }
-            else stream.Dispose();
-        }
-        if (winner == null) return false;
-        Replace(u, winner, language);
-        u.Text = text;
-        if (sure) _locked = language;
-        return true;
-    }
-
-    string? LanguageOf(Utterance u, string text)
-    {
-        if (Settings.Language != null) return Settings.Language;
-        if (u.Language != null) return u.Language;
-        if (u.Decided) return LanguageGuess.Script(text, u.Tag) is { } script && expected.Contains(script) ? script : _locked;
-        if (LanguageGuess.Detect(text, expected) is { } heard) return heard;
-        if (Languages.Find(u.Tag) is { } tagged && expected.Contains(tagged.Code)) return tagged.Code;
-        return _locked;
+        return best;
     }
 
     /// <summary>Joins a sentence interrupted by a breath; the recogniser starts every stream with a capital letter.</summary>
     static string Join(string prefix, string rest, string? language)
     {
         if (prefix.Length == 0 || rest.Length == 0) return prefix + rest;
+        if (Languages.Unspaced(language)) return prefix + rest;
         var first = rest.Split(' ', 2)[0];
-        return prefix + (first is "I" || first.StartsWith("I'") || first.Length > 1 && char.IsUpper(first[1]) ? rest : char.ToLower(rest[0], language == "tr" ? TurkishModel.Turkish : System.Globalization.CultureInfo.InvariantCulture) + rest[1..]);
+        // German nouns keep their capitals anyway, and nobody can tell which first word is one.
+        var keep = language == "de" || first is "I" || first.StartsWith("I'", StringComparison.Ordinal) || first.Length > 1 && char.IsUpper(first[1]);
+        return prefix + " " + (keep ? rest : char.ToLower(rest[0], language == "tr" ? TurkishModel.Turkish : CultureInfo.InvariantCulture) + rest[1..]);
     }
 
-    void Publish(Utterance u, bool ended)
+    void Publish(Utterance u, bool ended, bool checking)
     {
+        var language = Settings.Language ?? u.Language ?? _usual;
         // Somebody else, or the same person in another language, is not continuing the previous sentence.
-        if (u.Before is { } b && (u.Decided ? u.Tag : LanguageGuess.Detect(u.Text, expected)) is { } now && b.Language != null && now != b.Language)
+        if (u.Before is { } b && u.Language is { } now && b.Language != null && now != b.Language)
         {
-            if (u.Shown) sink.Closed(this, b.Id, b.Language, b.Text, _stamp);
+            if (u.Shown) sink.Closed(this, b.Id, b.Language, b.Text, _stamp, false);
             (u.Before, u.Prefix, u.Shown, u.CaptionId) = (null, "", false, Interlocked.Increment(ref _nextCaption));
         }
         while (true)
@@ -316,27 +272,29 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
             var open = u.Text[Math.Min(u.SegmentStart, u.Text.Length)..];
             var cut = Segmenter.NextCut(open);
             if (cut == 0 || !ended && u.SegmentStart + cut > u.Fixed) break;
-            var sentence = Join(u.Prefix, open[..cut].Trim(), u.Tag ?? u.Language);
-            sink.Closed(this, u.CaptionId, LanguageOf(u, sentence) ?? LanguageGuess.Best(sentence, expected), sentence, _stamp);
+            Close(u, open[..cut].Trim(), language, checking);
             u.SegmentStart += cut;
-            u.Prefix = "";
-            u.Before = null;
-            u.Audio = null;
-            u.Shown = false;
-            u.CaptionId = Interlocked.Increment(ref _nextCaption);
+            (u.Prefix, u.Before, u.Shown, u.CaptionId) = ("", null, false, Interlocked.Increment(ref _nextCaption));
         }
         var rest = u.Text[Math.Min(u.SegmentStart, u.Text.Length)..].Trim();
         if (rest.Length == 0) return;
-        var full = Join(u.Prefix, rest, u.Tag ?? u.Language);
-        var language = LanguageOf(u, full);
         if (!ended)
         {
+            var full = Join(u.Prefix, rest, language);
             u.Shown = true;
             sink.Open(this, u.CaptionId, language, full, u.Unchanged || Segmenter.EndsSentence(full) ? full : Segmenter.WithoutLastWord(full), _stamp);
             return;
         }
-        sink.Closed(this, u.CaptionId, language ?? LanguageGuess.Best(full, expected), full, _stamp);
-        if (!Segmenter.EndsSentence(full) && full.Count(c => c == ' ') < MergeWords) _carry = (u.CaptionId, full, language, Stopwatch.GetTimestamp());
+        var text = Close(u, rest, language, checking);
+        if (!Segmenter.EndsSentence(text) && Segmenter.Words(text) <= MergeWords) _carry = new(u.CaptionId, text, language, Stopwatch.GetTimestamp());
+    }
+
+    string Close(Utterance u, string text, string? language, bool checking)
+    {
+        u.Parts.Add(new(u.CaptionId, u.Prefix, text));
+        var full = Join(u.Prefix, text, language);
+        sink.Closed(this, u.CaptionId, language, full, _stamp, checking);
+        return full;
     }
 
     void End(Recognizer asr)
@@ -345,27 +303,27 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
         _now = null;
         try
         {
-            Drain(u);
-            if (u.Sure < Nonsense && u.SegmentStart == 0) u.Text = "";
-            if (asr.Decides) { if (u.Tag != null && u.Text.Length > 0 && u.Sure > -.6f) _locked = u.Tag; }
-            else if (Settings.Language == null && u.Audio != null && u.SegmentStart == 0)
+            u.Stream.Finish(u.Paused);
+            while (u.Stream.Next() is { } r) { Take(u, r); if (r.IsFinal) break; }
+            if (u.Language != null && u.Text.Length > 0 && u.Sure > 0) _usual = u.Language;
+            var rest = u.Text[Math.Min(u.SegmentStart, u.Text.Length)..].Trim();
+            if (rest.Length == 0)
             {
-                var heard = LanguageGuess.Detect(u.Text, expected);
-                var unsure = heard == null && u.Voiced > Rate * 4 / 10 && (u.Language == null || string.IsNullOrWhiteSpace(u.Text) || u.Voiced > Rate * 8 / 10 && u.Samples < Rate * 6 && LanguageGuess.Best(u.Text, expected) != u.Language) || (u.Thin || u.Lost || LanguageGuess.Doubtful(u.Text)) && u.Probes < 2 && u.Samples < Rate * 6;
-                if (unsure || heard != null && heard != u.Language && !(u.Language == null && heard == "en"))
-                {
-                    if (unsure) Probe(asr, u, true);
-                    else if (Restart(asr, u, heard)) Drain(u);
-                    heard = LanguageGuess.Detect(u.Text, expected);
-                }
-                if (heard != null) _locked = heard;
-            }
-            if (string.IsNullOrWhiteSpace(u.Text) && u.Shown)
-            {
-                if (u.Before is { } b) sink.Closed(this, b.Id, b.Language, b.Text, _stamp);
+                u.Check?.Cancel();
+                if (!u.Shown) return;
+                if (u.Before is { } b) sink.Closed(this, b.Id, b.Language, b.Text, _stamp, false);
                 else sink.Withdrawn(this, u.CaptionId);
+                return;
             }
-            Publish(u, true);
+            if (u.Check != null && u.Check.Language != u.Language) { u.Check.Cancel(); u.Check = null; }
+            u.Check ??= asr.Second.Start(CollectionsMarshal.AsSpan(u.Audio)[u.Closed..], u.Language, sink.Wake);
+            if (u.Check is { Done: true })
+            {
+                u.Text = u.Text[..Math.Min(u.SegmentStart, u.Text.Length)] + asr.Second.Improve(u.Check, rest);
+                u.Check = null;
+            }
+            Publish(u, true, u.Check != null);
+            if (u.Check != null) Wait(u, u.Check);
         }
         finally
         {
@@ -375,11 +333,35 @@ sealed class Track(int id, TrackSettings settings, VadModel vad, IReadOnlyList<s
         }
     }
 
-    static void Drain(Utterance u)
+    /// <summary>Puts the better text of the second listener into the captions that are already there.</summary>
+    void Improve(Recognizer asr)
     {
-        u.Stream.Finish(u.Paused);
-        while (u.Stream.Next() is { } r) { Take(u, r); if (r.IsFinal) break; }
+        for (var i = 0; i < _waiting.Count; i++)
+        {
+            var w = _waiting[i];
+            if (!w.Check.Done && Stopwatch.GetTimestamp() - w.Since < Patience) continue;
+            _waiting.RemoveAt(i--);
+            string[] texts = [.. w.Parts.Select(p => p.Text)];
+            if (w.Check.Done)
+            {
+                var better = Words.Distribute(texts, asr.Second.Improve(w.Check, Whole(texts, w.Language)));
+                if (better.All(t => t.Length > 0)) texts = better;
+            }
+            for (var k = 0; k < texts.Length; k++)
+            {
+                var id = w.Parts[k].Id;
+                var full = Join(w.Parts[k].Prefix, texts[k], w.Language);
+                if (_carry?.Id == id) _carry = _carry with { Text = full };
+                // The speaker already went on with this sentence, so its next version brings the better words along.
+                if (_now?.Before is { } b && b.Id == id) { (_now.Before, _now.Prefix) = (b with { Text = full }, full); continue; }
+                var later = _waiting.FirstOrDefault(x => x.Parts.Any(p => p.Id == id));
+                if (later != null) { for (var j = 0; j < later.Parts.Count; j++) if (later.Parts[j].Id == id) later.Parts[j] = later.Parts[j] with { Prefix = full }; continue; }
+                sink.Closed(this, id, w.Language, full, w.Stamp, false);
+            }
+        }
     }
+
+    static string Whole(string[] texts, string? language) => string.Join(Languages.Unspaced(language) ? "" : " ", texts);
 
     public void Dispose()
     {

@@ -1,207 +1,174 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Talkie.Native;
 
 namespace Talkie.Engine;
 
 /// <summary>
-/// Chooses the best model for each language: a small live one for Turkish, a strong one for Russian and English, and the
-/// broad one, loaded only when somebody needs it, for all others.
+/// Holds a model of its own for every group of languages: a small live one for Turkish, one for Russian and English, a
+/// strong one for all European languages, and one each for Chinese, Japanese and Korean. Only those expected are loaded.
 /// </summary>
 sealed class Recognizer : IDisposable
 {
-    readonly string _root;
-    readonly int _gpu, _context;
+    /// <summary>Folders below "models".</summary>
+    public const string Turkish = "asr-tr", Pair = "asr-ru-en", Europe = "asr-eu", Chinese = "asr-zh", Japanese = "asr-ja", Korean = "asr-ko", Check = "asr-tr-check", Card = "asr-big.gguf", Tongue = "language.gguf";
+
     readonly TurkishModel? _turkish;
-    readonly PairModel? _pair;
-    AsrModel? _broad;
-
-    public IReadOnlyList<string> Expected { get; }
-
-    /// <summary>Whether <see cref="Open"/> tells the expected languages apart by itself.</summary>
-    public bool Decides { get; }
+    readonly List<LiveEar> _ears = [];
+    readonly List<Rival> _rivals = [];
+    readonly LanguageEar? _tongue;
+    readonly TextLanguage _letters;
 
     /// <summary>How many speakers can be heard at the same time, each on a thread of its own.</summary>
     public int Listeners { get; }
 
-    /// <summary>Part of one processor core that a Turkish speaker keeps busy.</summary>
+    /// <summary>Part of the computer that one speaker keeps busy.</summary>
     public double Load { get; }
 
-    public Recognizer(EngineSettings settings)
+    public SecondHearing Second { get; }
+
+    /// <summary>The model that hears a language when these are expected.</summary>
+    public static string Home(string language, IEnumerable<string> expected, bool strong) => language switch
     {
-        (_root, _gpu, _context) = (settings.Root, settings.AsrGpu, settings.RightContext);
-        Expected = settings.Expected;
-        Decides = Expected.All(Special);
-        // The broad model runs on one device that several speakers cannot use at once.
-        Listeners = Decides ? Math.Max(1, settings.Listeners) : 1;
+        "tr" => Turkish, "zh" => Chinese, "ja" => Japanese, "ko" => Korean,
+        "ru" or "en" when !strong && !expected.Any(l => l is not ("tr" or "ru" or "en" or "zh" or "ja" or "ko")) => Pair,
+        _ => Europe,
+    };
+
+    public Recognizer(EngineSettings s)
+    {
         // Library calls take file names in the old Windows alphabet; short relative ones survive any folder name.
-        Environment.CurrentDirectory = Path.Combine(_root, "models");
-        if (Expected.Contains("tr")) _turkish = new TurkishModel("asr-tr");
-        if (Expected.Contains("ru") || Expected.Contains("en")) _pair = new PairModel("asr-ru-en", settings.ListenThreads, Listeners);
-        if (!Decides) Broad();
+        Environment.CurrentDirectory = Path.Combine(s.Root, "models");
+        Listeners = s.Pace.Listeners;
+        _letters = new(Path.Combine(s.Root, "assets", "languages.bin"));
+        // The small model for Russian and English does until the strong one has been downloaded.
+        var strong = s.Strong && (Directory.Exists(Europe) || !Directory.Exists(Pair));
+        var homes = s.Expected.Distinct().GroupBy(l => Home(l, s.Expected, strong)).ToArray();
+        // Several files are read at once: the first word must not wait for the last model.
+        var loads = homes.Select(h => Task.Run(() => Read(h.Key, s))).ToArray();
+        var tongue = homes.Length > 1 && File.Exists(Tongue) ? Task.Run(() => { var t = new LanguageEar(Tongue, Math.Min(2, s.ListenThreads), s.Card); t.Judge(new float[16000], ["tr", "en"]); return t; }) : null;
+        try
+        {
+            for (var i = 0; i < homes.Length; i++)
+            {
+                string[] languages = [.. homes[i]];
+                var (offset, slope, limit) = Fit(homes[i].Key);
+                if (loads[i].GetAwaiter().GetResult() is { } ear)
+                {
+                    var live = new LiveEar(ear, s.Pace);
+                    _ears.Add(live);
+                    _rivals.Add(new(languages, live.Open, offset, slope, limit, false));
+                }
+                else
+                {
+                    _turkish = new TurkishModel(Turkish);
+                    _rivals.Add(new(languages, _turkish.Open, offset, slope, limit, true));
+                }
+            }
+            _tongue = tongue?.GetAwaiter().GetResult();
+        }
+        catch { Task.WaitAll([.. loads, tongue ?? Task.CompletedTask], 0); throw; }
+        Second = new(_letters);
         Load = Measure();
     }
 
-    /// <summary>Whether a model of its own exists for the language.</summary>
-    public static bool Special(string language) => language is "tr" or "ru" or "en";
-
-    AsrModel Broad()
+    /// <summary>Calls the second Turkish listener. Nobody's first word has to wait for it.</summary>
+    public void CallTurkish(EngineSettings s)
     {
-        if (_broad != null) return _broad;
-        var path = Path.Combine(_root, "models", Models.ModelStore.Broad);
-        if (!File.Exists(path)) throw new InvalidOperationException("Türkçe, Rusça ve İngilizce dışındaki diller için ek model gerekli. Durdurup yeniden başlatınca indirebilirsin.");
-        NativeRuntime.Initialize(Path.Combine(_root, "native"), _gpu >= 0);
-        return _broad = new AsrModel(path, _gpu, _context);
+        if (s.CheckThreads > 0 && s.Expected.Contains("tr") && Directory.Exists(Check)) Second.CallTurkish(() => ReadCheck(s));
+    }
+
+    public bool CallCard() => Second.CallCard(ReadCard);
+
+    static IEar? Read(string folder, EngineSettings s)
+    {
+        if (!Directory.Exists(folder)) throw new EngineException(Trouble.ModelMissing, folder);
+        IEar? ear = folder switch
+        {
+            Turkish => null,
+            Japanese or Korean => new TransducerModel(folder, s.ListenThreads),
+            Chinese => new SherpaEar(folder, "transducer", s.ListenThreads),
+            _ => new SherpaEar(folder, "nemo_transducer", s.ListenThreads),
+        };
+        // The first hearing sets up memory; nobody should wait for that in their first sentence.
+        ear?.Hear(Noise(3));
+        return ear;
+    }
+
+    static TurkishCheck? ReadCheck(EngineSettings s)
+    {
+        try
+        {
+            var c = new TurkishCheck(Check, Path.Combine(NativeRuntime.ListenFolder, "balbal_ops.dll"), s.CheckThreads);
+            c.Listen(Noise(3), out _);
+            return c;
+        }
+        catch (Exception e) when (e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or IOException) { return null; }
+    }
+
+    static CardEar? ReadCard()
+    {
+        try
+        {
+            var c = new CardEar(Card);
+            c.Hear(Noise(3), "en");
+            return c;
+        }
+        // The first listener does well on its own.
+        catch (Exception e) when (e is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
+    /// <summary>How much each model's own opinion of its text is worth, measured with speech of all 13 languages.</summary>
+    static (float Offset, float Slope, float Limit) Fit(string folder) => folder switch
+    {
+        Turkish => (6.5f, 10.5f, -.95f),
+        Pair => (4.1f, 8.6f, -.75f),
+        Europe => (5.3f, 11.6f, -.75f),
+        Chinese => (3.6f, 11.8f, -.8f),
+        Japanese => (4.6f, 32, -.5f),
+        _ => (4, 15.3f, -.7f),
+    };
+
+    static float[] Noise(int seconds)
+    {
+        var random = new Random(1);
+        var noise = new float[16000 * seconds];
+        for (var i = 0; i < noise.Length; i++) noise[i] = (random.NextSingle() - .5f) * .02f;
+        return noise;
     }
 
     /// <param name="language">Null = find out.</param>
     /// <param name="usual">What this speaker spoke before.</param>
     public ISpeechStream Open(string? language, string? usual = null)
     {
-        if (language == null && Decides)
-            return _turkish != null && _pair != null ? new DuoStream(_turkish, _pair, Expected, usual) : _turkish != null ? _turkish.Open() : _pair!.Open();
-        if (language == "tr" && _turkish != null) return _turkish.Open();
-        if (language is "ru" or "en" && _pair != null) return _pair.Open();
-        return Broad().Open(Languages.Find(language)?.Locale ?? "auto");
+        if (language != null && _rivals.FirstOrDefault(r => r.Languages.Contains(language)) is { } only) return new Contest([only with { Languages = [language] }], null, _letters, language);
+        return new Contest(_rivals, _tongue, _letters, usual);
     }
 
     double Measure()
     {
-        var random = new Random(1);
-        var noise = new float[16000 * 32 / 100];
-        for (var i = 0; i < noise.Length; i++) noise[i] = (random.NextSingle() - .5f) * .02f;
-        using var stream = Open(Expected.Contains("tr") ? "tr" : Expected[0]);
-        long t0 = 0;
-        const int warm = 4, runs = 5;
-        for (var i = 0; i < warm + runs; i++)
+        var noise = Noise(3);
+        if (_ears.Count > 0)
         {
-            if (i == warm) t0 = Stopwatch.GetTimestamp();
-            stream.Push(noise);
+            var t0 = Stopwatch.GetTimestamp();
+            _ears[0].Hear(noise);
+            return Stopwatch.GetElapsedTime(t0).TotalSeconds / 3;
+        }
+        using var stream = _turkish!.Open();
+        long begin = 0;
+        for (var i = 0; i < 9; i++)
+        {
+            if (i == 4) begin = Stopwatch.GetTimestamp();
+            stream.Push(noise.AsSpan(i * 5120, 5120));
             while (stream.Next() != null) { }
         }
-        var load = Stopwatch.GetElapsedTime(t0).TotalMilliseconds / (runs * 320.0);
-        // The first hearing sets up memory; nobody should wait for that in their first sentence.
-        _pair?.Hear(noise);
-        return load;
+        return Stopwatch.GetElapsedTime(begin).TotalMilliseconds / (5 * 320.0);
     }
 
     public void Dispose()
     {
+        Second.Dispose();
         _turkish?.Dispose();
-        _pair?.Dispose();
-        _broad?.Dispose();
+        foreach (var e in _ears) e.Dispose();
+        _tongue?.Dispose();
     }
-}
-
-/// <summary>
-/// Finds out which language is spoken by letting both special models listen: the one that understands is far surer of
-/// itself. For somebody who usually speaks Turkish the second one only wakes up when the first gets into trouble; the other
-/// way round the Turkish one always listens to the first words, because it costs next to nothing.
-/// </summary>
-sealed class DuoStream(TurkishModel turkish, PairModel pair, IReadOnlyList<string> expected, string? usual) : ISpeechStream
-{
-    const int Rate = 16000, Memory = Rate * 12;
-    /// <summary>Audio before the first word that every utterance starts with.</summary>
-    const int Lead = Rate / 2;
-    /// <summary>The Turkish model is this much more modest than the other one.</summary>
-    const float Modesty = .3f, Habit = .05f;
-
-    readonly List<float> _audio = [];
-    readonly ISpeechStream?[] _streams = new ISpeechStream?[2];
-    readonly AsrResult?[] _last = new AsrResult?[2];
-    int _length, _chosen = -1;
-    bool _finished, _silent, _delivered;
-    /// <summary>Text was promised to stay, so the language can no longer change.</summary>
-    bool _promised;
-
-    readonly int _usual = usual == "tr" ? 0 : usual != null ? 1 : -1;
-
-    public void Push(ReadOnlySpan<float> samples)
-    {
-        _length += samples.Length;
-        if (_length <= Memory) _audio.AddRange(samples); else _audio.Clear();
-        if (_length == samples.Length) { Start(0); if (_usual != 0) Start(1); return; }
-        foreach (var s in _streams) s?.Push(samples);
-    }
-
-    void Start(int i)
-    {
-        if (_streams[i] != null || _audio.Count == 0) return;
-        _streams[i] = i == 0 ? turkish.Open() : pair.Open();
-        _streams[i]!.Push(CollectionsMarshal.AsSpan(_audio));
-    }
-
-    public void Pause() { foreach (var s in _streams) s?.Pause(); }
-
-    public void Finish(bool silent = false)
-    {
-        (_finished, _silent) = (true, silent);
-        foreach (var s in _streams) s?.Finish(silent);
-    }
-
-    public AsrResult? Next()
-    {
-        if (_delivered) return null;
-        var news = Step(0) | Step(1);
-        if (!news && !_finished) return null;
-        if (Alone is { } only && !_promised && Score(only) < (_finished ? -.4f : -.45f))
-        {
-            // The usual language makes no sense here, so perhaps it is not the one being spoken.
-            if (!_finished && _length < Lead + Rate * 7 / 10) return null;
-            Start(1 - only);
-            if (_finished) _streams[1 - only]?.Finish(); else _streams[1 - only]?.Pause();
-            Step(1 - only);
-        }
-        if (_promised) { _delivered = _finished; return Result(_chosen); }
-        var best = Score(0) + Bias(0) > Score(1) + Bias(1) ? 0 : 1;
-        if (_finished) { _delivered = true; return Result(best); }
-
-        var margin = Score(best) + Bias(best) - Score(1 - best) - Bias(1 - best);
-        var speech = (_length - Lead) / (float)Rate;
-        // Unsure guesses at the first syllables would show a word in the wrong language and take it back.
-        var clear = Score(best) > (best == 1 && speech < 1.5f ? -.5f : -.75f) && margin > .2f && (speech > .9f || best == _usual);
-        if (_chosen < 0 && !clear && speech < 2.5f) return null;
-        if (_chosen < 0 || best != _chosen && margin > .3f) _chosen = best;
-        // Settled: the loser need not listen any longer.
-        if (best == _chosen && Alone == null && (speech > 2 && margin > .6f || speech > 6)) Drop(1 - best);
-        return Result(_chosen);
-    }
-
-    /// <summary>The only model listening, if it is just one.</summary>
-    int? Alone => _streams[0] == null ? 1 : _streams[1] == null ? 0 : null;
-
-    void Drop(int i)
-    {
-        _streams[i]!.Dispose();
-        (_streams[i], _last[i]) = (null, null);
-    }
-
-    bool Step(int i)
-    {
-        var any = false;
-        while (_streams[i]?.Next() is { } r) { _last[i] = r; any = true; if (r.IsFinal) break; }
-        return any;
-    }
-
-    /// <summary>How sure a model is, on the scale of the second one. A model that hears nothing scores lowest.</summary>
-    float Score(int i)
-    {
-        if (_last[i] is not { Text.Length: > 0 } r) return -3;
-        // Somebody who never speaks Russian here does not do so now.
-        if (r.Language != null && !expected.Contains(r.Language)) return r.Sure - 1;
-        return i == 0 ? r.Sure + Modesty : r.Sure;
-    }
-
-    /// <summary>What was spoken before only counts while there is little to go by.</summary>
-    float Bias(int i) => i == _usual && !_finished ? Habit : 0;
-
-    AsrResult? Result(int i)
-    {
-        if (_last[i] is not { } r) return _finished ? new("", true, usual, 0, -3) : null;
-        var settled = Alone != null && _length > Lead + Rate * 5 / 2;
-        _promised |= settled && r.Fixed > 0;
-        return r with { Language = r.Language ?? usual, IsFinal = _finished, Fixed = _finished || settled ? r.Fixed : 0 };
-    }
-
-    public void Dispose() { foreach (var s in _streams) s?.Dispose(); }
 }

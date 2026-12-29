@@ -1,0 +1,180 @@
+<UserControl x:Class="Talkie.Views.LivePage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:Talkie.Views">
+  <UserControl.Resources>
+    <!-- A speaker or a program in one of the cards on the left -->
+    <Style x:Key="Entry" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Body" Background="Transparent" CornerRadius="10" Padding="5,4"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Background" Value="{DynamicResource Surface2}"/></Trigger></ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="Who">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <v:Avatar Width="36" Height="36" Person="{Binding}" Active="{Binding Speaking}" Tint="{Binding Tint}" Initial="{Binding Initial}" Wanted="{Binding Wanted}"/>
+        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding LanguageText}" FontSize="12.5" Foreground="{DynamicResource Faint}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="376"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+    <!-- What is heard -->
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="24,12,24,20">
+          <Border x:Name="NoticeBox" Background="{DynamicResource WarnSoft}" CornerRadius="12" Padding="13,10" Margin="0,0,0,12">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Path Data="{v:Icon alert}" Style="{StaticResource Drawing}" Stroke="{DynamicResource Warn}" VerticalAlignment="Top" Margin="0,1,10,0"/>
+              <TextBlock Grid.Column="1" Text="{Binding Notice}" Style="{StaticResource Small}" Foreground="{DynamicResource Ink2}" AutomationProperties.LiveSetting="Assertive"/>
+            </Grid>
+          </Border>
+          <Button x:Name="StartButton" Height="54" FontSize="17" Style="{StaticResource Primary}" HorizontalAlignment="Stretch" Click="OnStart"/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="24,20,12,4">
+          <StackPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,12">
+                  <Path Data="{v:Icon languages}" Style="{StaticResource Drawing}" Width="20" Height="20" Margin="0,0,11,0"/>
+                  <TextBlock Text="{v:T live.languages, Upper=True}" Style="{StaticResource Heading}"/>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,7" LastChildFill="False">
+                  <TextBlock Text="{v:T live.spoken}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                  <Button Content="{v:T live.change}" DockPanel.Dock="Right" Style="{StaticResource Text}" Click="OnSpoken"/>
+                </DockPanel>
+                <WrapPanel x:Name="Spoken"/>
+                <Grid Margin="0,8,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{v:T live.into}" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <ComboBox x:Name="Into" Grid.Column="1" AutomationProperties.Name="{v:T live.into}" SelectionChanged="OnInto"/>
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel>
+                  <CheckBox x:Name="DiscordSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" Tag="Discord" AutomationProperties.Name="{v:T source.Discord}" Checked="OnSource" Unchecked="OnSource"/>
+                  <Path Data="{v:Icon discord}" Fill="{DynamicResource Muted}" Stretch="Uniform" Width="20" Height="20" Margin="0,0,11,0"/>
+                  <TextBlock Text="{v:T source.Discord, Upper=True}" Style="{StaticResource Heading}"/>
+                </DockPanel>
+                <StackPanel x:Name="DiscordBody">
+                  <TextBlock x:Name="DiscordState" Style="{StaticResource Small}" Margin="0,9,0,0"/>
+                  <ItemsControl ItemsSource="{Binding People}" Margin="-5,6,-5,-4" Focusable="False">
+                    <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource Entry}" ContentTemplate="{StaticResource Who}" Content="{Binding}" Click="OnPerson" AutomationProperties.Name="{Binding Name}"/></DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel>
+                  <CheckBox x:Name="DesktopSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" Tag="Desktop" AutomationProperties.Name="{v:T source.Desktop}" Checked="OnSource" Unchecked="OnSource"/>
+                  <Path Data="{v:Icon monitor}" Style="{StaticResource Drawing}" Width="20" Height="20" Margin="0,0,11,0"/>
+                  <TextBlock Text="{v:T source.Desktop, Upper=True}" Style="{StaticResource Heading}"/>
+                </DockPanel>
+                <TextBlock x:Name="DesktopOff" Text="{v:T desktop.off}" Style="{StaticResource Small}" Margin="0,9,0,0"/>
+                <StackPanel x:Name="DesktopBody">
+                  <Border Style="{StaticResource Segments}" Margin="0,12,0,0">
+                    <UniformGrid Rows="1">
+                      <RadioButton x:Name="Every" Content="{v:T desktop.all}" Style="{StaticResource Segment}" FontSize="13" Padding="3,0" GroupName="Programs"/>
+                      <RadioButton x:Name="Chosen" Content="{v:T desktop.chosen}" Style="{StaticResource Segment}" FontSize="13" Padding="3,0" GroupName="Programs"/>
+                    </UniformGrid>
+                  </Border>
+                  <TextBlock x:Name="NoPrograms" Text="{v:T desktop.none}" Style="{StaticResource Small}" Margin="0,10,0,0"/>
+                  <ItemsControl ItemsSource="{Binding Programs}" Margin="-5,6,-5,-4" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <Button Style="{StaticResource Entry}" ContentTemplate="{StaticResource Who}" Content="{Binding}" Click="OnPerson" AutomationProperties.Name="{Binding Name}"/>
+                          <CheckBox Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Wanted, Mode=OneWay}" Margin="6,0,5,0" Checked="OnProgram" Unchecked="OnProgram" AutomationProperties.Name="{Binding Name}"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel>
+                  <CheckBox x:Name="MineSwitch" Style="{StaticResource Switch}" DockPanel.Dock="Right" Tag="Me" AutomationProperties.Name="{v:T source.Me}" Checked="OnSource" Unchecked="OnSource"/>
+                  <Path Data="{v:Icon mic}" Style="{StaticResource Drawing}" Width="20" Height="20" Margin="0,0,11,0"/>
+                  <TextBlock Text="{v:T source.Me, Upper=True}" Style="{StaticResource Heading}"/>
+                </DockPanel>
+                <TextBlock Text="{Binding MineHint}" Style="{StaticResource Small}" Margin="0,9,0,0"/>
+                <StackPanel x:Name="MineBody">
+                  <Border Height="4" CornerRadius="2" Background="{DynamicResource Surface3}" Margin="0,10,0,0"><Border x:Name="MineLevel" Height="4" Width="0" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource AccentBg}"/></Border>
+                  <TextBlock x:Name="ShareHint" Style="{StaticResource Small}" Foreground="{DynamicResource Faint}" Margin="0,10,0,0"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- What was said -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <DockPanel Margin="30,18,24,12" LastChildFill="False">
+        <Border Style="{StaticResource Segments}">
+          <StackPanel Orientation="Horizontal" x:Name="Filters">
+            <RadioButton Content="{v:T filter.all}" Style="{StaticResource Segment}" GroupName="Filter" IsChecked="True"/>
+            <RadioButton Content="{v:T source.Discord}" Style="{StaticResource Segment}" GroupName="Filter" Tag="Discord"/>
+            <RadioButton Content="{v:T source.Desktop}" Style="{StaticResource Segment}" GroupName="Filter" Tag="Desktop"/>
+            <RadioButton Content="{v:T filter.me}" Style="{StaticResource Segment}" GroupName="Filter" Tag="Me"/>
+          </StackPanel>
+        </Border>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" v:Ui.Icon="{v:Icon trash}" ToolTip="{v:T live.clear}" AutomationProperties.Name="{v:T live.clear}" Click="OnClear"/>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" v:Ui.Icon="{v:Icon save}" ToolTip="{v:T live.save}" AutomationProperties.Name="{v:T live.save}" Click="OnSave"/>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" v:Ui.Icon="{v:Icon copy}" ToolTip="{v:T live.copy}" AutomationProperties.Name="{v:T live.copy}" Click="OnCopy"/>
+        <CheckBox x:Name="OverlaySwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="9,0,14,0" ToolTip="Ctrl + Alt + O" AutomationProperties.Name="{v:T live.overlay}" Checked="OnOverlay" Unchecked="OnOverlay"/>
+        <TextBlock DockPanel.Dock="Right" Text="{v:T live.overlay}" FontSize="14" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+      </DockPanel>
+      <ListBox x:Name="Transcript" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0" Focusable="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" AutomationProperties.Name="{v:T tab.live}">
+        <ListBox.Template><ControlTemplate TargetType="ListBox"><ScrollViewer x:Name="Scroll" Focusable="True" FocusVisualStyle="{x:Null}" Padding="26,6,14,14"><ItemsPresenter/></ScrollViewer></ControlTemplate></ListBox.Template>
+        <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+          </Style>
+        </ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,0,0,20" MaxWidth="864" HorizontalAlignment="Left">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <v:Avatar Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1,-2,0,0" Person="{Binding Person}" Tint="{Binding Person.Tint}" Initial="{Binding Person.Initial}" Active="{Binding IsLive}"/>
+              <StackPanel Grid.Column="1">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                  <TextBlock Text="{Binding Person.Name}" Foreground="{Binding Person.Tint}" FontSize="14" FontWeight="Bold"/>
+                  <Border Background="{DynamicResource Surface2}" CornerRadius="5" Padding="6,1,6,2" Margin="9,0,0,0" VerticalAlignment="Center" Visibility="{Binding LanguageTag, Converter={x:Static v:Shown.Now}}"><TextBlock Text="{Binding LanguageTag}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Muted}"/></Border>
+                  <TextBlock Text="{Binding TimeText}" FontSize="12.5" Foreground="{DynamicResource Faint}" Margin="9,0,0,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+                <TextBlock TextWrapping="Wrap" FontSize="18" LineHeight="25"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="{DynamicResource Faint}"/></TextBlock>
+                <TextBlock Text="{Binding Second}" TextWrapping="Wrap" FontSize="18" LineHeight="25" Visibility="{Binding HasSecond, Converter={x:Static v:Shown.Now}}"/>
+                <TextBlock Text="{Binding Source}" Style="{StaticResource Body}" Margin="0,2,0,0" Visibility="{Binding HasSource, Converter={x:Static v:Shown.Now}}"/>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel x:Name="Empty" Grid.Row="1" MaxWidth="560" Margin="30,0,30,40" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+    </Grid>
+  </Grid>
+</UserControl>

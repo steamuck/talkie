@@ -12,6 +12,9 @@
     <Content Include="$(Pkgorg_k2fsa_sherpa_onnx_runtime_win-x64)\runtimes\win-x64\native\sherpa-onnx-c-api.dll" Link="sherpa-onnx-c-api.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" Visible="false" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Texts\*.json" LogicalName="Texts.%(Filename).json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Talkie.Tests" />
     <InternalsVisibleTo Include="Talkie.Bench" />
   </ItemGroup>

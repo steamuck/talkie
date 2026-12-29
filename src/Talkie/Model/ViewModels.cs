@@ -18,41 +18,72 @@ public abstract class Observable : INotifyPropertyChanged
     protected void Raise(string? name) => PropertyChanged?.Invoke(this, new(name));
 }
 
-/// <summary>Someone who talks: a Discord member, an application or the user.</summary>
-public sealed class Person(int track, string key, string name, string? avatar, Color color, bool isMe) : Observable
+/// <summary>The same colour twice: bright for dark ground, deep for light ground.</summary>
+public sealed class Tint
 {
-    bool _speaking, _muted;
+    /// <summary>For everybody but the user, whose colour is the violet that marks everything of their own.</summary>
+    static readonly Tint[] Others = [new("#7CC4FF", "#1B66C4"), new("#FF9E6B", "#B5520F"), new("#8EE08A", "#1F7A34"), new("#F58BC4", "#B3307D"), new("#5FD9D0", "#0B7A74"), new("#FFD166", "#8A6400"), new("#FF8A8A", "#C2353B"), new("#C3D96A", "#5C7310")];
+    public static readonly Tint Mine = new("#B39BFF", "#5F32D8"), Nobody = new("#A39EAF", "#716C7E");
+    public static Tint Of(int place) => Others[place % Others.Length];
+
+    public Brush Bright { get; }
+    public Brush Deep { get; }
+    Tint(string bright, string deep) => (Bright, Deep) = (Frozen(bright), Frozen(deep));
+    static Brush Frozen(string c) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
+}
+
+/// <summary>Someone who talks: a Discord member, a program or the user.</summary>
+/// <param name="picture">Web address of a portrait.</param>
+public sealed class Person(int track, string key, string name, string? picture, Tint tint, Origin origin) : Observable
+{
+    bool _speaking, _muted, _playing;
     string? _language, _heard;
-    string _name = name, _into = "";
+    string _name = name;
+    string[] _into = [];
     readonly Dictionary<string, double> _spoken = [];
 
     public int Track => track;
     public string Key => key;
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(Initial)); } }
-    public string? Avatar => avatar;
-    public bool IsMe => isMe;
-    public Brush Brush { get; } = Frozen(color);
-    public string Initial => _name.Length == 0 ? "?" : char.ToUpper(_name[0]).ToString();
+    public string? Picture => picture;
+    /// <summary>The sign of a program.</summary>
+    public ImageSource? Icon { get; init; }
+    public Origin Origin => origin;
+    public bool IsMe => origin == Origin.Me;
+    /// <summary>Colour on the dark subtitles.</summary>
+    public Brush Bright => tint.Bright;
+    /// <summary>Colour in the window.</summary>
+    public Brush Tint => Views.Look.Dark ? tint.Bright : tint.Deep;
+    public string Initial => _name.Length == 0 ? "?" : char.ToUpper(_name[0], Texts.Culture).ToString();
 
     public bool Speaking { get => _speaking; set => Set(ref _speaking, value); }
-    public bool Muted { get => _muted; set => Set(ref _muted, value); }
+    public bool Muted { get => _muted; set { if (Set(ref _muted, value)) { Raise(nameof(Wanted)); Raise(nameof(LanguageText)); } } }
+    public bool Wanted => !_muted;
+    /// <summary>A program whose player is running.</summary>
+    public bool Playing { get => _playing; set { if (Set(ref _playing, value)) Raise(nameof(LanguageText)); } }
     public string? Language { get => _language; set { if (Set(ref _language, value)) Raise(nameof(LanguageText)); } }
     /// <summary>Language last recognised in automatic mode.</summary>
     public string? Heard { get => _heard; set { if (Set(ref _heard, value)) Raise(nameof(LanguageText)); } }
     /// <summary>Into which languages the user's words go.</summary>
-    public string Into { get => _into; set { if (Set(ref _into, value)) Raise(nameof(LanguageText)); } }
+    public string[] Into { get => _into; set { _into = value; Raise(nameof(LanguageText)); } }
 
     /// <summary>How much was heard of which language. Empty while unknown.</summary>
     public IReadOnlyDictionary<string, double> Spoken => Language != null ? new Dictionary<string, double> { [Language] = 1 } : _spoken;
     public string? Usual => Audience.Main(_spoken).FirstOrDefault();
     public void Hear(string language, int letters) => Audience.Hear(_spoken, language, letters);
 
-    public string LanguageText => Into.Length > 0 ? Languages.Find(Language)?.Name + " → " + Into : Language != null ? Languages.Find(Language)!.Name : Heard != null ? Languages.Find(Heard)!.Name + " · otomatik" : "Dil otomatik";
+    public string LanguageText =>
+        Muted ? Texts.T("person.off") :
+        Into.Length > 0 ? $"{Texts.Name(Language)} → {string.Join(" + ", Into.Select(Texts.Name))}" :
+        Language != null ? Texts.Name(Language) :
+        Heard != null ? Texts.T("person.heard", Texts.Name(Heard)) :
+        origin == Origin.Desktop && !Playing ? Texts.T("person.silent") : Texts.T("person.auto");
 
-    static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+    /// <summary>After the language or the colours of the window changed.</summary>
+    public void Repaint() { Raise(nameof(LanguageText)); Raise(nameof(Tint)); }
 }
 
-/// <summary>One spoken sentence in the transcript and on the overlay.</summary>
+/// <summary>One spoken sentence in the transcript and in the subtitles.</summary>
 public sealed class LineView(Person person, long id) : Observable
 {
     string _source = "", _solid = "", _tail = "", _tag = "", _second = "";
@@ -64,6 +95,8 @@ public sealed class LineView(Person person, long id) : Observable
     public long Id => id;
     public DateTime Time { get; } = DateTime.Now;
     public string TimeText => Time.ToString("HH:mm");
+    /// <summary>When its last word was said.</summary>
+    public DateTime Ended { get; private set; } = DateTime.Now;
     public long TouchedAt { get; private set; } = Environment.TickCount64;
 
     public string Source { get => _source; private set => Set(ref _source, value); }
@@ -71,11 +104,14 @@ public sealed class LineView(Person person, long id) : Observable
     public string Solid { get => _solid; private set => Set(ref _solid, value); }
     /// <summary>Newest words, still subject to change.</summary>
     public string Tail { get => _tail; private set => Set(ref _tail, value); }
+    public string Text => Solid + Tail;
     /// <summary>The same in the second language, when the listeners speak two.</summary>
     public string Second { get => _second; private set { if (Set(ref _second, value)) Raise(nameof(HasSecond)); } }
     public bool HasSecond => Second.Length > 0;
     /// <summary>The language of this line was already counted for its speaker.</summary>
     public bool Counted { get; set; }
+    /// <summary>It has left the screen. A late correction does not bring it back.</summary>
+    public bool Past { get; set; }
     public string LanguageTag { get => _tag; private set => Set(ref _tag, value); }
     public CaptionStage Stage { get => _stage; private set { if (Set(ref _stage, value)) Raise(nameof(IsLive)); } }
     public bool IsLive => Stage == CaptionStage.Live;
@@ -85,6 +121,7 @@ public sealed class LineView(Person person, long id) : Observable
     public void Apply(Caption c)
     {
         TouchedAt = Environment.TickCount64;
+        if (c.Stage != CaptionStage.Polished) Ended = DateTime.Now;
         // Until the first translation arrives the spoken words themselves show that somebody is being heard.
         var waiting = c.Translation.Length == 0;
         Solid = waiting ? "" : c.Translation[..Math.Min(c.Stable, c.Translation.Length)];

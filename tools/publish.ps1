@@ -9,7 +9,7 @@ if (Test-Path $new) { Remove-Item $new -Recurse -Force }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Remove-Item (Join-Path $new '*.lib')
 foreach ($d in 'native', 'assets') { Copy-Item (Join-Path $root $d) $new -Recurse }
-Copy-Item (Join-Path $root 'KULLANIM.md'), (Join-Path $root 'LISANSLAR.md') $new
+Copy-Item (Join-Path $root 'KULLANIM.md'), (Join-Path $root 'GUIDE.md'), (Join-Path $root 'LISANSLAR.md') $new
 
 if ($Zip) {
   $version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.Version

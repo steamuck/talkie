@@ -23,8 +23,8 @@ public sealed class AudioCapture : IDisposable
     readonly Task _loop;
     float _level;
 
-    /// <summary>Human-readable state for the window: null while everything works.</summary>
-    public event Action<string?>? StatusChanged;
+    /// <summary>What is wrong: null while everything works.</summary>
+    public event Action<Phrase?>? StatusChanged;
 
     /// <param name="target">Executable name for <see cref="Kind.App"/>, device id or null for a microphone.</param>
     /// <param name="stereo">Delivers left and right interleaved instead of one channel.</param>
@@ -42,8 +42,8 @@ public sealed class AudioCapture : IDisposable
 
     async Task Loop()
     {
-        string? shown = "";
-        void Status(string? s) { if (s != shown) StatusChanged?.Invoke(shown = s); }
+        Phrase? shown = new("");
+        void Status(Phrase? s) { if (!Equals(s, shown)) StatusChanged?.Invoke(shown = s); }
         while (!_stop.IsCancellationRequested)
         {
             try
@@ -51,7 +51,7 @@ public sealed class AudioCapture : IDisposable
                 var pid = _process;
                 if (_kind == Kind.App && pid == 0)
                 {
-                    if (AudioDevices.FindPid(_target!) is not { } p) { Status($"{Path.GetFileNameWithoutExtension(_target)} bekleniyor"); await Task.Delay(1500, _stop.Token); continue; }
+                    if (AudioDevices.FindPid(_target!) is not { } p) { Status(new("audio.waiting", Path.GetFileNameWithoutExtension(_target))); await Task.Delay(1500, _stop.Token); continue; }
                     pid = p;
                 }
                 await using var recorder = await Open(pid);
@@ -69,7 +69,7 @@ public sealed class AudioCapture : IDisposable
             catch (OperationCanceledException) { }
             catch (Exception e) when (e is COMException or InvalidOperationException or ArgumentException or NotSupportedException)
             {
-                Status("Ses alınamıyor: " + e.Message);
+                Status(new("audio.failed", e.Message));
                 try { await Task.Delay(1500, _stop.Token); } catch (OperationCanceledException) { }
             }
         }

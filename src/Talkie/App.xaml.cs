@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using Talkie.Model;
@@ -15,15 +14,17 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("tr-TR");
         DispatcherUnhandledException += (_, x) =>
         {
-            try { Directory.CreateDirectory(Paths.Data); File.AppendAllText(Path.Combine(Paths.Data, "hata.log"), $"{DateTime.Now:s} {x.Exception}\n\n"); } catch (IOException) { }
+            try { Directory.CreateDirectory(Paths.Data); File.AppendAllText(Path.Combine(Paths.Data, "error.log"), $"{DateTime.Now:s} {x.Exception}\n\n"); } catch (IOException) { }
             x.Handled = true;
         };
-        var session = new Session(Settings.Load()) { TestDiscord = TestDiscord, TestWindow = TestWindow };
+        var settings = Settings.Load();
+        Look.Use(settings.Dark, settings.Language);
+        var session = new Session(settings) { TestDiscord = TestDiscord, TestWindow = TestWindow };
         MainWindow = new MainWindow(session);
         MainWindow.Show();
         if (DemoFolder != null) session.Start(DemoFolder);
+        else if (settings is { StartAtOnce: true, Welcomed: true }) ((MainWindow)MainWindow).Toggle();
     }
 }

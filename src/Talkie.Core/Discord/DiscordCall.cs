@@ -28,9 +28,9 @@ public sealed class DiscordCall : IDiscordSource
     bool _muted, _raised, _quiet = true;
     long _unreadSince;
     volatile bool _live;
-    (DiscordPhase, string) _phase;
+    (DiscordPhase Phase, string Key) _told = (DiscordPhase.Offline, "");
 
-    public event Action<DiscordPhase, string>? PhaseChanged;
+    public event Action<DiscordPhase, Phrase>? PhaseChanged;
     public event Action<string?>? RoomChanged;
     public event Action<Member>? MemberJoined;
     public event Action<ulong>? MemberLeft;
@@ -41,7 +41,7 @@ public sealed class DiscordCall : IDiscordSource
     public event Action<string>? SelfNamed { add { } remove { } }
     public event VoiceHandler? VoiceReceived;
 
-    public string? Advice => _live || _room == null || _people.Count == 1 ? null : "Discord arkada kaldı. Kişileri seslerinden tanıyorum; pencerenin bir kenarı görünürse daha hızlı ve kesin olur.";
+    public Phrase? Advice => _live || _room == null || _people.Count == 1 ? null : new("discord.behind");
 
     /// <param name="only">Follows this process instead of Discord, for tests.</param>
     public DiscordCall(string assets, int only = 0)
@@ -51,7 +51,7 @@ public sealed class DiscordCall : IDiscordSource
         _router = new VoiceRouter(_prints);
         _router.VoiceReceived += (user, pcm) => VoiceReceived?.Invoke(user, pcm);
         _router.Named += (slot, user) => Named?.Invoke(slot, user);
-        _router.StrangerHeard += id => Show(id, $"Bilinmeyen {id}");
+        _router.StrangerHeard += id => Show(id, Texts.T("discord.stranger", id));
         _router.Recognised += (stranger, user) => { Recognised?.Invoke(stranger, user); Hide(stranger); };
         // The user under a server nickname, or somebody they muted: a sign without any sound.
         _router.SilentChanged += (id, silent) => { if (silent) Hide(id); else if (_people.TryGetValue(id, out var name)) Show(id, name); };
@@ -97,11 +97,11 @@ public sealed class DiscordCall : IDiscordSource
         End();
     }
 
-    void Tell(DiscordPhase phase, string text) { if (_phase != (phase, text)) { _phase = (phase, text); PhaseChanged?.Invoke(phase, text); } }
+    void Tell(DiscordPhase phase, string key) { if (_told != (phase, key)) { _told = (phase, key); PhaseChanged?.Invoke(phase, new(key)); } }
 
     void Apply(CallView view, DiscordWindow window)
     {
-        if (view.ProcessId == 0) { End(); Tell(DiscordPhase.NoDiscord, "Discord açık değil. Açıldığında kendiliğinden bağlanırım."); return; }
+        if (view.ProcessId == 0) { End(); Tell(DiscordPhase.NoDiscord, "discord.closed"); return; }
         if (!view.Readable)
         {
             End();
@@ -111,12 +111,12 @@ public sealed class DiscordCall : IDiscordSource
             if (now - _unreadSince > 800 && !_raised) { _raised = true; window.Raise(); }
             if (now - _unreadSince > 2500)
                 Tell(DiscordPhase.Hidden, view.Shown && now - _unreadSince > 15000
-                    ? "Discord penceresi okunamadı. Ayarlar sayfası açıksa kapat. Sürerse Masaüstü kipinde Discord'u seç: herkes tek ses olarak çevrilir."
-                    : "Discord penceresini bir kez öne getir. Sonra oyuna ya da başka pencereye geçebilirsin.");
+                    ? "discord.unreadable"
+                    : "discord.show");
             return;
         }
         _unreadSince = 0;
-        if (view.Room == null) { End(); Tell(DiscordPhase.Waiting, "Discord'da bir ses kanalına ya da aramaya gir."); return; }
+        if (view.Room == null) { End(); Tell(DiscordPhase.Waiting, "discord.join"); return; }
 
         if (view.Room != _room) RoomChanged?.Invoke(_room = view.Room);
         if (_listeningTo != view.ProcessId)
@@ -137,7 +137,7 @@ public sealed class DiscordCall : IDiscordSource
             _router.Live = _live = view.Live;
             if (view.Live) foreach (var (name, speaking) in view.People!) _router.Speaking(Id(name), speaking);
         }
-        Tell(DiscordPhase.InCall, "Dinleniyor");
+        Tell(DiscordPhase.InCall, "status.listening");
     }
 
     /// <summary>A lasting number for a name, so that language choices are found again. Small numbers are strangers.</summary>

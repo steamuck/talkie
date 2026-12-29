@@ -23,26 +23,26 @@ public sealed unsafe class QualityTranslator : IDisposable
         mp.GpuLayers = gpu >= 0 ? 999 : 0;
         if (gpu >= 0) { mp.MainGpu = gpu; mp.SplitMode = 0; }
         fixed (byte* p = Encoding.UTF8.GetBytes(path + '\0')) _model = Llama.llama_model_load_from_file(p, mp);
-        if (_model == 0) throw new InvalidOperationException("Kalite modeli yüklenemedi: " + path);
+        if (_model == 0) throw new InvalidOperationException("Cannot load " + path);
         var cp = Llama.llama_context_default_params();
         cp.Ctx = ContextTokens; cp.Batch = 512; cp.UBatch = 512; cp.SeqMax = 1;
         cp.Threads = cp.ThreadsBatch = threads;
         cp.SwaFull = 1; cp.NoPerf = 1; cp.OffloadKqv = (byte)(gpu >= 0 ? 1 : 0);
         _ctx = Llama.llama_init_from_model(_model, cp);
-        if (_ctx == 0) { Llama.llama_model_free(_model); _model = 0; throw new InvalidOperationException("Kalite modeli için yeterli bellek yok."); }
+        if (_ctx == 0) { Llama.llama_model_free(_model); _model = 0; throw new InvalidOperationException("Not enough memory on the graphics card."); }
         _vocab = Llama.llama_model_get_vocab(_model);
         _vocabSize = Llama.llama_vocab_n_tokens(_vocab);
         _memory = Llama.llama_get_memory(_ctx);
     }
 
-    internal static string BuildPrompt(string text, Language source, Language target, IReadOnlyList<(string From, string To)> terms, string draft)
+    internal static string BuildPrompt(string text, Language source, Language target, IReadOnlyList<(string From, string To)> terms, string draft, bool familiar = true)
     {
         var s = new StringBuilder(1100);
         // The fixed part comes first so its KV cache is reused between calls. Asked for a free translation instead, the
         // small model drifts from the meaning; as a corrector it beats the draft in all directions but English to Turkish.
         s.Append("<|turn>user\nYou finish the subtitles of live voice chat between friends, often while gaming. The original comes from speech recognition: ")
          .Append("it may miss punctuation or contain small mishearings. A machine already made a draft translation. Usually it is right and you simply repeat it. ")
-         .Append("Correct wrong meaning, unnatural wording, and formal address (say \"you\" informally to one person). ")
+         .Append(familiar ? "Correct wrong meaning, unnatural wording, and formal address (say \"you\" informally to one person). " : "Correct wrong meaning and unnatural wording. ")
          .Append("Keep every fact, name, negation, question and swear word; add nothing and leave nothing out.\n");
         s.Append("Translate from ").Append(source.English).Append(" to ").Append(target.English).Append(". Answer only with the final ").Append(target.English).Append(" sentence.\n");
         if (terms.Count > 0) s.Append("Terms: ").AppendJoin("; ", terms.Select(t => $"\"{t.From}\" = \"{t.To}\"")).Append('\n');
@@ -50,10 +50,10 @@ public sealed unsafe class QualityTranslator : IDisposable
         return s.ToString();
     }
 
-    public string Translate(string text, string source, string target, IReadOnlyList<(string, string)> terms, string draft, CancellationToken cancel = default)
+    public string Translate(string text, string source, string target, IReadOnlyList<(string, string)> terms, string draft, CancellationToken cancel = default, bool familiar = true)
     {
         if (Languages.Find(source) is not { } src || Languages.Find(target) is not { } tgt) throw new NotSupportedException();
-        var prompt = Tokenize(BuildPrompt(text, src, tgt, terms, draft));
+        var prompt = Tokenize(BuildPrompt(text, src, tgt, terms, draft, familiar));
         if (prompt.Count > ContextTokens - 220) return "";
 
         var keep = 0;
@@ -117,7 +117,7 @@ public sealed unsafe class QualityTranslator : IDisposable
             {
                 _cached.Clear();
                 Llama.llama_memory_clear(_memory, true);
-                throw new InvalidOperationException("Kalite modeli çalıştırılamadı.");
+                throw new InvalidOperationException("The graphics card did not finish.");
             }
             _cached.AddRange(tokens.GetRange(start, n));
         }

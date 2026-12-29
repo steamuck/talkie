@@ -25,13 +25,15 @@ public sealed record Init(EngineSettings Settings) : Message;
 public sealed record Open(int Track, TrackSettings Settings) : Message;
 public sealed record Close(int Track) : Message;
 public sealed record Say(int Track, string Text, string Language, int Voice) : Message;
-public sealed record Progress(string Text) : Message;
-public sealed record Ready(string Profile, int ChunkMs) : Message;
+public sealed record Progress(int Done, int Total) : Message;
+/// <summary>Sent when the engine listens, and again whenever one of its helpers has joined.</summary>
+public sealed record Ready(EngineReport Report) : Message;
 public sealed record CaptionMessage(Caption Caption) : Message;
 public sealed record Withdrawn(int Track, long Id) : Message;
 public sealed record Speaking(int Track, bool Active) : Message;
 public sealed record Stats(EngineStats Value) : Message;
-public sealed record Fault(string Text, bool Fatal) : Message;
+/// <param name="Detail">For the curious, in English or whatever the library speaks.</param>
+public sealed record Fault(Trouble Trouble, string Detail, bool Fatal) : Message;
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Message))]

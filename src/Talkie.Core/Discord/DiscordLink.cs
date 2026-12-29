@@ -40,7 +40,7 @@ public sealed class DiscordLink : IDiscordSource
     ulong _me;
     bool _panRefused;
 
-    public event Action<DiscordPhase, string>? PhaseChanged;
+    public event Action<DiscordPhase, Phrase>? PhaseChanged;
     /// <summary>Name of the call, null after leaving it.</summary>
     public event Action<string?>? RoomChanged;
     public event Action<Member>? MemberJoined;
@@ -54,7 +54,7 @@ public sealed class DiscordLink : IDiscordSource
 
     /// <summary>False when voices cannot be told apart while several people speak at once.</summary>
     public bool Separates => !_panRefused && _splitter.Separates;
-    public string? Advice => _spread && !Separates ? "Discord sesleri sağa sola yerleştirmedi. Aynı anda konuşanların bazı kelimeleri kaybolabilir." : null;
+    public Phrase? Advice => _spread && !Separates ? new("discord.middle") : null;
     /// <summary>Names are always known here.</summary>
     public event Action<ulong, ulong>? Recognised { add { } remove { } }
     public event Action<ulong, ulong>? Named { add { } remove { } }
@@ -94,7 +94,7 @@ public sealed class DiscordLink : IDiscordSource
     /// <param name="after">An earlier connection that still has to let go of Discord's voice settings.</param>
     public void Start(Task? after = null) => _loop ??= Task.Run(async () => { if (after != null) await after; await Run(); });
 
-    void Phase(DiscordPhase phase, string text) => PhaseChanged?.Invoke(phase, text);
+    void Phase(DiscordPhase phase, string key, params object?[] values) => PhaseChanged?.Invoke(phase, new(key, values));
 
     async Task Run()
     {
@@ -102,9 +102,9 @@ public sealed class DiscordLink : IDiscordSource
         {
             try
             {
-                Phase(DiscordPhase.Connecting, "Discord'a bağlanılıyor");
+                Phase(DiscordPhase.Connecting, "discord.connecting");
                 var pipe = _pipe = await Connect(_client, _onlyPipe, _stop.Token);
-                if (pipe == null) Phase(DiscordPhase.NoDiscord, "Discord masaüstü uygulaması kapalı. Açılınca kendiliğinden bağlanır.");
+                if (pipe == null) Phase(DiscordPhase.NoDiscord, "discord.closed");
                 else
                 {
                     if (!await SignIn(pipe)) { await Leave(); return; }
@@ -115,8 +115,8 @@ public sealed class DiscordLink : IDiscordSource
                 }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
-            catch (DiscordException e) when (e.Code == 4000) { Phase(DiscordPhase.BadApp, "Discord bu uygulama numarasını tanımadı. Geliştirici sayfasındaki Application ID'yi kopyala."); return; }
-            catch (Exception e) when (e is IOException or TimeoutException or DiscordException or ObjectDisposedException or JsonException) { Phase(DiscordPhase.Connecting, "Discord bağlantısı koptu, yeniden deneniyor"); }
+            catch (DiscordException e) when (e.Code == 4000) { Phase(DiscordPhase.BadApp, "discord.badapp"); return; }
+            catch (Exception e) when (e is IOException or TimeoutException or DiscordException or ObjectDisposedException or JsonException) { Phase(DiscordPhase.Connecting, "discord.lost"); }
             await Leave();
             try { await Task.Delay(3000, _stop.Token); } catch (OperationCanceledException) { }
         }
@@ -140,7 +140,7 @@ public sealed class DiscordLink : IDiscordSource
             Keep(null);
         }
 
-        Phase(DiscordPhase.Consent, "Discord penceresinde Talkie'ye izin ver");
+        Phase(DiscordPhase.Consent, "discord.consent");
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
         try
         {
@@ -153,13 +153,13 @@ public sealed class DiscordLink : IDiscordSource
             }, _stop.Token, seconds: 300);
             Keep(await Token(new() { ["grant_type"] = "authorization_code", ["code"] = Text(answer, "code") ?? "", ["code_verifier"] = verifier, ["redirect_uri"] = Redirect }));
             if (await Authenticate(pipe, _pass!.Access)) return true;
-            Phase(DiscordPhase.Refused, "Discord izni kabul etmedi. Yeniden dene.");
+            Phase(DiscordPhase.Refused, "discord.refused");
         }
-        catch (DiscordException e) when (e.Message.Contains("redirect_uri", StringComparison.OrdinalIgnoreCase)) { Phase(DiscordPhase.Refused, $"Geliştirici sayfasında OAuth2 > Redirects bölümüne {Redirect} ekleyip kaydet, sonra yeniden dene."); }
-        catch (DiscordException e) when (e.Message.Contains("scope", StringComparison.OrdinalIgnoreCase)) { Phase(DiscordPhase.Refused, "Discord izin vermedi. Uygulamayı, Discord'da açık olan hesapla oluşturman gerekir."); }
-        catch (DiscordException e) when (e.Message.Contains("access_denied")) { Phase(DiscordPhase.Refused, "Discord'da izin vermedin. Yeniden denemek için Başlat'a bas."); }
-        catch (DiscordException e) { Phase(DiscordPhase.Refused, "Discord'da izin verilmedi: " + e.Message); }
-        catch (TimeoutException) { Phase(DiscordPhase.Refused, "Discord'da izin verilmedi. Yeniden denemek için Başlat'a bas."); }
+        catch (DiscordException e) when (e.Message.Contains("redirect_uri", StringComparison.OrdinalIgnoreCase)) { Phase(DiscordPhase.Refused, "discord.redirect", Redirect); }
+        catch (DiscordException e) when (e.Message.Contains("scope", StringComparison.OrdinalIgnoreCase)) { Phase(DiscordPhase.Refused, "discord.account"); }
+        catch (DiscordException e) when (e.Message.Contains("access_denied")) { Phase(DiscordPhase.Refused, "discord.denied"); }
+        catch (DiscordException e) { Phase(DiscordPhase.Refused, "discord.error", e.Message); }
+        catch (TimeoutException) { Phase(DiscordPhase.Refused, "discord.denied"); }
         return false;
     }
 
@@ -243,9 +243,9 @@ public sealed class DiscordLink : IDiscordSource
                     StartCapture(pipe.ProcessId);
                 }
             }
-            if (id == null) { Phase(DiscordPhase.Waiting, "Hazır. Bir ses kanalına ya da aramaya girince başlar."); return; }
+            if (id == null) { Phase(DiscordPhase.Waiting, "discord.join"); return; }
             if (room.TryGetProperty("voice_states", out var states) && states.ValueKind == JsonValueKind.Array) foreach (var s in states.EnumerateArray()) Join(s);
-            Phase(DiscordPhase.InCall, "Dinleniyor");
+            Phase(DiscordPhase.InCall, "status.listening");
         }
         finally { _switching.Release(); }
     }
@@ -254,13 +254,13 @@ public sealed class DiscordLink : IDiscordSource
     {
         var name = Text(room, "name");
         var type = Number(room, "type");
-        if (type is 1 or 3) return string.IsNullOrEmpty(name) ? type == 1 ? "Özel arama" : "Grup araması" : name;
+        if (type is 1 or 3) return string.IsNullOrEmpty(name) ? type == 1 ? Texts.T("discord.direct") : Texts.T("discord.group") : name;
         try
         {
             if (Text(room, "guild_id") is { } guild && Text(await pipe.Call("GET_GUILD", new JsonObject { ["guild_id"] = guild }, _stop.Token), "name") is { Length: > 0 } server) return $"{server} · {name}";
         }
         catch (Exception e) when (e is DiscordException or TimeoutException) { }
-        return name ?? "Ses kanalı";
+        return name ?? Texts.T("discord.channel");
     }
 
     static ulong Id(JsonElement e, string name) => ulong.TryParse(Text(e, name), out var id) ? id : 0;
@@ -281,7 +281,7 @@ public sealed class DiscordLink : IDiscordSource
         lock (_members)
         {
             if (_members.ContainsKey(id)) return;
-            var name = NameOf(state, user) ?? "Kullanıcı " + id % 10000;
+            var name = NameOf(state, user) ?? Texts.T("discord.user", id % 10000);
             var picture = Text(user, "avatar") is { Length: > 0 } hash ? $"https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=64" : null;
             member = new Member(id, name, picture, user.TryGetProperty("bot", out var bot) && bot.ValueKind == JsonValueKind.True);
             var place = 0;
@@ -316,7 +316,7 @@ public sealed class DiscordLink : IDiscordSource
     {
         // The very Discord we talk to, so that a second one (Canary, PTB) cannot be mistaken for it.
         _capture = new AudioCapture(AudioCapture.Kind.App, null, _splitter.Push, stereo: true, ProcessTree.Root(discord, ProcessTree.Snapshot()));
-        _capture.StatusChanged += s => { if (s != null) Phase(DiscordPhase.InCall, s); };
+        _capture.StatusChanged += s => { if (s != null) PhaseChanged?.Invoke(DiscordPhase.InCall, s); };
     }
 
     void EndCall()

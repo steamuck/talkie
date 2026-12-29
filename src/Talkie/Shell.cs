@@ -17,6 +17,7 @@ static partial class Shell
     [LibraryImport("user32")] private static partial int ShowWindow(nint w, int cmd);
     [LibraryImport("user32")] public static partial int RegisterHotKey(nint w, int id, uint modifiers, uint key);
     [LibraryImport("user32")] public static partial int UnregisterHotKey(nint w, int id);
+    [LibraryImport("user32")] private static partial int GetSystemMetricsForDpi(int index, uint dpi);
     [LibraryImport("dwmapi")] private static partial int DwmSetWindowAttribute(nint w, int attribute, in int value, int size);
 
     /// <summary>Lets clicks fall through to the game, and keeps the overlay out of Alt+Tab.</summary>
@@ -32,11 +33,20 @@ static partial class Shell
     /// <summary>Games that raise themselves would otherwise cover the overlay.</summary>
     public static void KeepOnTop(Window w) => SetWindowPos(new WindowInteropHelper(w).Handle, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
 
-    public static void PaintTitleBar(Window w, int colorRef)
+    /// <summary>The frame Windows draws around the window follows its theme.</summary>
+    public static void PaintFrame(Window w, bool dark)
     {
         var h = new WindowInteropHelper(w).Handle;
-        DwmSetWindowAttribute(h, 20, 1, 4);
-        DwmSetWindowAttribute(h, 35, colorRef, 4);
+        if (h == 0) return;
+        DwmSetWindowAttribute(h, 20, dark ? 1 : 0, 4);
+        DwmSetWindowAttribute(h, 34, dark ? 0x35282B : 0xD0C8CC, 4);
+    }
+
+    /// <summary>How far a maximised window reaches over the edges of the screen.</summary>
+    public static Thickness FrameWidth(Window w)
+    {
+        var dpi = (uint)System.Windows.Media.VisualTreeHelper.GetDpi(w).PixelsPerInchX;
+        return new((GetSystemMetricsForDpi(32, dpi) + GetSystemMetricsForDpi(92, dpi)) * 96.0 / dpi);
     }
 
     public static void ShowRunningInstance()

@@ -24,7 +24,7 @@ sealed unsafe class TurkishModel : IDisposable
         c.ModelConfig.NumThreads = 1;
         c.ModelConfig.Provider = "cpu";
         _handle = SherpaOnnxCreateOnlineRecognizer(ref c);
-        if (_handle == 0) throw new InvalidOperationException("Türkçe konuşma modeli yüklenemedi.");
+        if (_handle == 0) throw new EngineException(Trouble.ModelBroken, folder);
     }
 
     public ISpeechStream Open() => new Stream(_handle);
@@ -75,7 +75,14 @@ sealed unsafe class TurkishModel : IDisposable
                 float sum = 0;
                 var n = 0;
                 foreach (var p in d.RootElement.GetProperty("ys_probs").EnumerateArray()) { sum += p.GetSingle(); n++; }
-                return new(text, _finished, "tr", _finished ? text.Length : Settled(text), n < 2 ? -3 : sum / n);
+                var times = new List<(int, int)>();
+                var at = 0;
+                foreach (var (token, time) in d.RootElement.GetProperty("tokens").EnumerateArray().Zip(d.RootElement.GetProperty("timestamps").EnumerateArray()))
+                {
+                    times.Add((Math.Min(at, text.Length), Math.Max(0, (int)(time.GetSingle() * 16000) - Lead.Length)));
+                    at += token.GetString()!.Length - (at == 0 ? 1 : 0);
+                }
+                return new(text, _finished, "tr", _finished ? text.Length : Settled(text), n < 2 ? LiveEar.Nothing : sum / n, times);
             }
             finally { SherpaOnnxDestroyOnlineStreamResultJson(json); }
         }

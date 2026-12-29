@@ -8,10 +8,12 @@
     <ApplicationIcon>Views\talkie.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Talkie.Core\Talkie.Core.csproj" />
+    <InternalsVisibleTo Include="Talkie.Tests" />
     <Resource Include="Views\talkie.ico" />
+    <Resource Include="Fonts\*.ttf" />
   </ItemGroup>
 </Project>

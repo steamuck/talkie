@@ -1,70 +1,75 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Talkie.Model;
 
 namespace Talkie.Views;
 
-/// <summary>Subtitles above the game. Clicks go through it unless it is being placed.</summary>
+/// <summary>Subtitles at one of nine places above the game. Clicks go through it unless it is being placed.</summary>
 public partial class OverlayWindow : Window
 {
-    sealed record Look(Brush Shade, double TextSize, double NameSize, double SourceSize, bool ShowOriginal);
+    sealed record Measures(Brush Shade, double TextSize, double NameSize, double SourceSize, bool ShowOriginal, bool ShowNames, HorizontalAlignment Side, double Anchor);
 
-    readonly Session _session;
-    readonly DispatcherTimer _raise;
+    readonly Settings _settings;
+    readonly int _place;
+    /// <summary>The user is content with where it stands.</summary>
     public event Action? Placed;
+    public ObservableCollection<LineView> Lines { get; } = [];
 
-    public OverlayWindow(Session session)
+    /// <param name="place">Counted like letters on a page: 0 is at the top left, 8 at the bottom right.</param>
+    public OverlayWindow(Settings settings, int place)
     {
         InitializeComponent();
-        _session = session;
-        Lines.ItemsSource = session.OverlayLines;
+        (_settings, _place) = (settings, place);
+        Stack.ItemsSource = Lines;
         ApplyLook();
-        Place();
+        Stand();
         SourceInitialized += (_, _) => Shell.SetClickThrough(this, true);
-        _raise = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => { if (IsVisible && session.OverlayLines.Count > 0) Shell.KeepOnTop(this); }, Dispatcher);
-        Closed += (_, _) => _raise.Stop();
     }
 
     public void ApplyLook()
     {
-        var s = _session.Settings;
-        var shade = new SolidColorBrush(Color.FromArgb((byte)(s.OverlayShade * 255), 0x12, 0x12, 0x10));
+        var shade = new SolidColorBrush(Color.FromArgb((byte)(_settings.OverlayShade * 255), 0x0E, 0x0C, 0x14));
         shade.Freeze();
-        DataContext = new Look(shade, s.OverlayFont, Math.Max(11, s.OverlayFont * .66), Math.Max(11, s.OverlayFont * .68), s.ShowOriginal);
+        var size = _settings.OverlayFont;
+        DataContext = new Measures(shade, size, Math.Max(12, size * .7), Math.Max(12, size * .7), _settings.ShowOriginal, _settings.ShowNames,
+            (_place % 3) switch { 0 => HorizontalAlignment.Left, 1 => HorizontalAlignment.Center, _ => HorizontalAlignment.Right }, _place / 3 / 2.0);
     }
 
-    void Place()
+    /// <summary>Goes where the user left it, or where its place says.</summary>
+    public void Stand()
     {
         var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        if (_session.Settings.OverlayPlace is [var x, var y, var w, var h] && screen.IntersectsWith(new Rect(x + 40, y + 40, Math.Max(1, w - 80), Math.Max(1, h - 80)))) (Left, Top, Width, Height) = (x, y, w, h);
-        else
-        {
-            var area = SystemParameters.WorkArea;
-            (Left, Top) = (area.Left + (area.Width - Width) / 2, area.Bottom - Height - 60);
-        }
+        if (_settings.Areas.GetValueOrDefault(_place) is [var x, var y, var w, var h] && screen.IntersectsWith(new(x + 40, y + 40, Math.Max(1, w - 80), Math.Max(1, h - 80)))) { (Left, Top, Width, Height) = (x, y, w, h); return; }
+        var desk = SystemParameters.WorkArea;
+        var (column, row) = (_place % 3, _place / 3);
+        Width = Math.Min(column == 1 ? 760 : 620, desk.Width * (column == 1 ? .9 : .44));
+        Height = Math.Min(360, desk.Height * .45);
+        Left = desk.Left + column switch { 0 => 28, 1 => (desk.Width - Width) / 2, _ => desk.Width - Width - 28 };
+        Top = desk.Top + row switch { 0 => 40, 1 => (desk.Height - Height) / 2, _ => desk.Height - Height - 60 };
     }
 
-    public void BeginPlacing()
+    /// <param name="who">Whose words will appear here.</param>
+    public void BeginPlacing(string who)
     {
+        Who.Text = Look.Capitals(who);
         Show();
-        Lines.Visibility = Visibility.Hidden;
+        Stack.Visibility = Visibility.Hidden;
         Frame.Visibility = Visibility.Visible;
         Shell.SetClickThrough(this, false);
     }
 
-    void OnDone(object sender, RoutedEventArgs e)
+    public void EndPlacing()
     {
         Frame.Visibility = Visibility.Collapsed;
-        Lines.Visibility = Visibility.Visible;
+        Stack.Visibility = Visibility.Visible;
         Shell.SetClickThrough(this, true);
-        _session.Settings.OverlayPlace = [Left, Top, Width, Height];
-        _session.Settings.Save();
-        Placed?.Invoke();
+        _settings.Areas[_place] = [Left, Top, Width, Height];
     }
 
+    void OnDone(object sender, RoutedEventArgs e) => Placed?.Invoke();
     void OnDrag(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }
-    void OnResize(object sender, DragDeltaEventArgs e) { Width = Math.Max(320, Width + e.HorizontalChange); Height = Math.Max(130, Height + e.VerticalChange); }
+    void OnResize(object sender, DragDeltaEventArgs e) { Width = Math.Max(320, Width + e.HorizontalChange); Height = Math.Max(150, Height + e.VerticalChange); }
 }
