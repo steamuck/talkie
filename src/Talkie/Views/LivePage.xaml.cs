@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Talkie.Discord;
@@ -23,6 +24,7 @@ public partial class LivePage : UserControl
     ScrollViewer? _scroll;
     Origin? _filter;
     bool _filling;
+    double? _held;
 
     /// <summary>The big button was pressed.</summary>
     public event Action? Toggled;
@@ -40,6 +42,9 @@ public partial class LivePage : UserControl
         session.Programs.CollectionChanged += (_, _) => NoPrograms.Visibility = Shown.Show(session.Programs.Count == 0);
         session.Lines.CollectionChanged += OnLines;
         Loaded += (_, _) => _scroll = (ScrollViewer)Transcript.Template.FindName("Scroll", Transcript);
+        Transcript.AddHandler(TextBoxBase.SelectionChangedEvent, new RoutedEventHandler((_, _) => { if (_held != null) OnLines(null, null); }));
+        // A press beside the marked words is the end of marking.
+        Transcript.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler((_, _) => { if (Marked is { IsMouseOver: false }) { _scroll?.Focus(); if (_held != null) OnLines(null, null); } }), true);
         foreach (RadioButton f in Filters.Children) f.Checked += OnFilter;
         Every.Checked += (_, _) => { if (!_filling) session.SetEveryProgram(true); };
         Chosen.Checked += (_, _) => { if (!_filling) session.SetEveryProgram(false); };
@@ -78,6 +83,8 @@ public partial class LivePage : UserControl
             DiscordPhase.InCall => _session.Room + "\n" + (_session.Advice?.ToString() ?? Texts.T("discord.tell")),
             _ => _session.DiscordText?.ToString() ?? "",
         };
+        MineInto.Child = Rows.Into(_session);
+        MineAdd.Visibility = Shown.Show(S.Choices.Length == 0);
         // Whoever reads along on a shared screen only sees the subtitles when the whole screen is shared.
         ShareHint.Text = Texts.T(S.Overlay ? "mine.share" : "mine.nosubtitles");
 
@@ -128,11 +135,25 @@ public partial class LivePage : UserControl
         for (var i = 1; i <= 3; i++) Empty.Children.Add(Rows.Step(i, Texts.T("empty.step" + i)));
     }
 
-    void OnLines(object? sender, NotifyCollectionChangedEventArgs e)
+    /// <summary>The words somebody has marked, or is about to.</summary>
+    TextBox? Marked => Keyboard.FocusedElement is TextBox t && Transcript.IsAncestorOf(t) && (t.SelectionLength > 0 || t.IsMouseCaptureWithin) ? t : null;
+
+    void OnLines(object? sender, NotifyCollectionChangedEventArgs? e)
     {
         if (Empty.IsVisible != _shown.IsEmpty) FillEmpty();
         // Follow the conversation unless the reader scrolled back.
-        if (_scroll == null || _scroll.VerticalOffset >= _scroll.ScrollableHeight - 140) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _scroll?.ScrollToEnd());
+        var at = _scroll?.VerticalOffset ?? 0;
+        var follow = _scroll == null || at >= _scroll.ScrollableHeight - 140;
+        if (Marked is { } marked)
+        {
+            // Marked words stay where they are, until the reader moves on to the end.
+            if (_held == null && follow) _held = at;
+            if (!follow || at <= _held + 1 || marked.IsMouseCaptureWithin) return;
+            marked.Select(0, 0);
+        }
+        else if (_held is { } held && Math.Abs(at - held) < 1) follow = true;
+        _held = null;
+        if (follow) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _scroll?.ScrollToEnd());
     }
 
     // ---- actions -----------------------------------------------------------------------------------------------------
@@ -187,17 +208,38 @@ public partial class LivePage : UserControl
         foreach (LineView l in _shown)
         {
             text.Append('[').Append(l.TimeText).Append("] ").Append(l.Person.Name).Append(": ").AppendLine(l.Text);
-            if (l.HasSecond) text.Append("    ").AppendLine(l.Second);
+            if (l.HasMore) text.Append("    ").AppendLine(l.More.Replace("\n", "\n    "));
             if (l.HasSource) text.Append("    ").AppendLine(l.Source);
         }
         return text.ToString();
     }
 
-    void OnCopy(object sender, RoutedEventArgs e)
+    void OnCopy(object sender, RoutedEventArgs e) { if (!_shown.IsEmpty) Copy(Write(), (Button)sender); }
+    void OnCopyLine(object sender, RoutedEventArgs e) { if (sender is Button { DataContext: LineView l } b) Copy(l.Translations, b); }
+
+    /// <param name="pressed">Shows for a moment that it has worked.</param>
+    static void Copy(string text, Button? pressed = null)
     {
         // Another program may hold the clipboard for a moment.
-        try { if (!_shown.IsEmpty) Clipboard.SetText(Write()); }
-        catch (System.Runtime.InteropServices.ExternalException) { }
+        try { Clipboard.SetText(text.ReplaceLineEndings()); }
+        catch (System.Runtime.InteropServices.ExternalException) { return; }
+        if (pressed == null) return;
+        Ui.SetIcon(pressed, Icons.Get("check"));
+        var back = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        back.Tick += (_, _) => { back.Stop(); Ui.SetIcon(pressed, Icons.Get("copy")); };
+        back.Start();
+    }
+
+    void OnLineMenu(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not Grid { DataContext: LineView l, ContextMenu: { } menu } row) return;
+        menu.Items.Clear();
+        void Item(string key, string text, string keys = "") { var m = new MenuItem { Header = Texts.T(key), InputGestureText = keys }; m.Click += (_, _) => Copy(text); menu.Items.Add(m); }
+        if (Marked is { SelectedText: { Length: > 0 } some } box && row.IsAncestorOf(box)) Item("copy.marked", some, "Ctrl+C");
+        if (!l.HasSource) { Item("copy.message", l.Translations); return; }
+        Item("copy.translation", l.Translations);
+        Item("copy.source", l.Source);
+        Item("copy.both", l.Translations + "\n" + l.Source);
     }
 
     void OnSave(object sender, RoutedEventArgs e)

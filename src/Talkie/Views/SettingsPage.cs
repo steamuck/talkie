@@ -161,14 +161,10 @@ public sealed class SettingsPage : UserControl
     {
         Row("mine.hear", Rows.Toggle(S.HearMe, v => { _session.Switch(Origin.Me, v); Again(); }));
         if (!S.HearMe) return;
-        Row("mine.target", Rows.Choice([(Texts.T("mine.theirs"), "auto"), .. AllLanguages], S.FollowTheirs ? "auto" : S.TheirLanguage, v =>
-        {
-            S.FollowTheirs = v == "auto";
-            if (v != "auto") S.TheirLanguage = v;
-            _session.MineChanged(v != "auto");
-            Again();
-        }), S.FollowTheirs ? null : "");
-        if (S.FollowTheirs) Row("mine.first", Rows.Choice(AllLanguages, S.TheirLanguage, v => { S.TheirLanguage = v; _session.MineChanged(true); }));
+        Row("mine.target", null);
+        Add(Rows.Into(_session, Again));
+        if (S.Choices.Length == 0) Add(Rows.Text(Texts.T("mine.add"), "Small", 0, 6));
+        if (S.Chosen.Length == 0) Row("mine.first", Rows.Choice(AllLanguages, S.TheirLanguage, v => { S.TheirLanguage = v; _session.MineChanged(true); }));
         Row("mine.name", Rows.Input(S.MyName ?? "", Texts.T("person.me"), v => { S.MyName = v.Length > 0 ? v : null; _session.MineChanged(); }));
         Row("mine.microphone", Rows.Choice([(Texts.T("audio.default"), ""), .. AudioDevices.Inputs().Select(d => (d.Name, d.Id))], S.MicrophoneId ?? "", v => { S.MicrophoneId = v.Length > 0 ? v : null; _session.MineChanged(microphone: true); }));
         Row("mine.route", Rows.Choice([(Texts.T("route.Text"), "Text"), (Texts.T("route.Cable"), "Cable")], S.Route.ToString(), v => { S.Route = Enum.Parse<OutgoingRoute>(v); _session.MineChanged(true, true); Again(); }),

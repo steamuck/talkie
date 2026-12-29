@@ -56,6 +56,40 @@ public class SettingsTests
     }
 
     [Fact]
+    public void The_users_words_go_into_as_many_expected_languages_as_were_chosen()
+    {
+        var s = new Settings { MyLanguage = "tr", Expected = ["tr", "ru", "en", "de"], TheirLanguage = "fr" };
+        Assert.Equal(["ru", "en", "de"], s.Choices);
+        Assert.Empty(s.Chosen); // automatic
+        Assert.Contains("fr", s.Spoken);
+        s.Choose("en"); s.Choose("ru"); s.Choose("de");
+        Assert.Equal(["en", "ru", "de"], s.Chosen); // in the order of the choice
+        Assert.DoesNotContain("fr", s.Spoken);
+        s.Choose("ru");
+        Assert.Equal(["en", "de"], s.Chosen);
+        // A language that is not expected any more is not translated into, and does not come back by itself.
+        s.Expected.Remove("en");
+        Assert.Equal(["de"], s.Chosen);
+        s.Choose("ru");
+        s.Expected.Add("en");
+        Assert.Equal(["de", "ru"], s.Chosen);
+        s.MyLanguage = "de";
+        Assert.Equal(["ru"], s.Chosen);
+        s.Choose(null);
+        Assert.Empty(s.Chosen);
+    }
+
+    [Fact]
+    public void The_one_fixed_language_of_before_stays_chosen()
+    {
+        var s = Settings.Parse("""{ "MyLanguage": "tr", "TheirLanguage": "de", "FollowTheirs": false, "Expected": ["tr", "ru"] }""");
+        Assert.Equal(["de"], s.Chosen);
+        Assert.Equal(["tr", "ru", "de"], s.Expected);
+        Assert.Empty(Settings.Parse("""{ "MyLanguage": "tr", "TheirLanguage": "en", "FollowTheirs": true, "Expected": ["tr", "ru", "en"] }""").Chosen);
+        Assert.Equal(["ru"], Settings.Parse("""{ "MyLanguage": "tr", "Into": ["ru", "xx"], "Expected": ["tr", "ru", "en"] }""").Chosen);
+    }
+
+    [Fact]
     public void Two_sources_stand_on_two_sides_until_the_user_decides()
     {
         var s = new Settings { HearDiscord = true, HearDesktop = true };

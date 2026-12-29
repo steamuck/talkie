@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         if (S.Welcomed) _downloads.FetchExtras();
     }
     /// <summary>The last choices that everything was here for.</summary>
-    (string[], string, string, bool, PowerLevel) _needs;
+    (string[], string, string, string[], bool, PowerLevel) _needs;
 
     // ---- state to screen -------------------------------------------------------------------------------------------
 

@@ -28,6 +28,8 @@ Canlı sayfasının solunda üç anahtar var. İstediğini, istediğin an, Talki
 
 Sağdaki listede **Tümü**, **Discord**, **Masaüstü** ve **Ben** ile süzebilir, konuşmayı metin ya da altyazı dosyası (SRT) olarak kaydedebilirsin.
 
+**Mesaj kopyalama:** Biten bir mesajın yazısını fareyle seçip Ctrl + C'ye bas ya da sağ tıklayıp neyi kopyalayacağını seç. Fare mesajın üzerindeyken saatin yanında çıkan düğme çeviriyi tek tıkla kopyalar.
+
 ## Altyazının yeri
 
 **Altyazı** sayfasında her kaynağın ekranda nerede duracağını seçersin:
@@ -104,13 +106,15 @@ Talkie, Discord'a dokunmaz. Aramada kimlerin olduğunu ve kimin konuştuğunu ek
 2. İki ekranın varsa altyazının durduğu ekranı paylaş. Yerini Altyazı > **Elle yerleştir** ile değiştirirsin.
 3. Bütün ekranını göstermek istemezsen Talkie'nin kendi penceresini paylaş. Bütün satırlar orada da akar.
 
-**Hangi dilde yazılır?** Talkie, karşındakilerin hangi dili konuştuğunu duydukça dili kendisi seçer. İki yabancı dil konuşuluyorsa çevirin ikisinde de, alt alta yazılır (en fazla iki dil). Karşındakiler daha konuşmadıysa Ayarlar > Benim sözlerim > **Daha kimse konuşmadıysa** dilini kullanır. Dili kendin sabitlemek istersen aynı yerde **Karşımdakilerin dili**'ni değiştir.
+**Hangi dilde yazılır?** Canlı sayfasındaki **Benim sözlerim** kartında, eklediğin dillerden istediğin kadarını seç. Sözlerin seçtiğin sırayla, hepsinde alt alta yazılır ve sen değiştirene kadar öyle kalır. Her dil ayrıca çevrildiği için az dil daha hızlıdır.
+
+**Otomatik** seçiliyken Talkie, karşındakilerin hangi dili konuştuğunu duydukça dili kendisi seçer (en fazla iki dil). Karşındakiler daha konuşmadıysa Ayarlar > Benim sözlerim > **Daha kimse konuşmadıysa** dilini kullanır.
 
 - Discord'da kendini susturduğunda Talkie de seni dinlemez. Gelişmiş bağlantı kapalıysa bunun için Discord'un görünür olması gerekir.
 - **Bas-konuş** kullanıyorsan dikkat: Talkie tuşa basmadığın anlarda söylediklerini de duyar ve ekrana yazar. Bunu istemiyorsan Discord'da kendini sustur ya da anahtarı kapat.
 - **Kulaklık en iyi sonucu verir.** Hoparlör kullanıyorsan Talkie, mikrofonuna geri dönen sesleri ayıklar. Ama biri konuşurken sen de konuşursan bazı kelimelerin kaybolabilir.
 
-Çevirin yazı yerine ses olarak da gidebilir: Ayarlar > Benim sözlerim > **Çevirim nereye gitsin** > **Sesli olarak sanal mikrofona**. Sonra oyunda ya da Discord'da mikrofon olarak sanal kabloyu seç. Steam kuruluysa "Steam Streaming Microphone" hazır gelir. Yoksa [VB-CABLE](https://vb-audio.com/Cable/) ücretsizdir. İki dil varsa yalnızca ilki seslendirilir.
+Çevirin yazı yerine ses olarak da gidebilir: Ayarlar > Benim sözlerim > **Çevirim nereye gitsin** > **Sesli olarak sanal mikrofona**. Sonra oyunda ya da Discord'da mikrofon olarak sanal kabloyu seç. Steam kuruluysa "Steam Streaming Microphone" hazır gelir. Yoksa [VB-CABLE](https://vb-audio.com/Cable/) ücretsizdir. Birden fazla dil varsa yalnızca ilki seslendirilir.
 
 ## Sesli okuma
 

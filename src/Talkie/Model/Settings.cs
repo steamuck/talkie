@@ -35,8 +35,8 @@ public sealed class Settings
     public List<string> Expected { get; set; } = Texts.OfUser switch { "tr" => ["tr", "ru", "en"], "en" => ["en", "es"], var l => [l, "en"] };
     /// <summary>Friends say "du", not "Sie".</summary>
     public bool Familiar { get; set; } = true;
-    /// <summary>The user's words go into the languages the others speak; <see cref="TheirLanguage"/> only until those are known.</summary>
-    public bool FollowTheirs { get; set; } = true;
+    /// <summary>Which of the expected languages the user's words go into, in the order they were chosen. Empty = whatever the others speak, and <see cref="TheirLanguage"/> until that is known.</summary>
+    public List<string> Into { get; set; } = [];
 
     // ---- the voice of the user, and voices for the others
 
@@ -113,14 +113,27 @@ public sealed class Settings
     // ---- what follows from the choices
 
     /// <summary>Every language the engine has to know.</summary>
-    [JsonIgnore] public string[] Spoken => [.. Expected.Append(MyLanguage).Concat(HearMe ? [TheirLanguage] : []).Distinct()];
+    [JsonIgnore] public string[] Spoken => [.. Expected.Append(MyLanguage).Concat(HearMe && Chosen.Length == 0 ? [TheirLanguage] : []).Distinct()];
+
+    /// <summary>What the user's words can be translated into.</summary>
+    [JsonIgnore] public string[] Choices => [.. Expected.Where(l => l != MyLanguage)];
+    /// <summary>What of it the user chose. Empty = automatic.</summary>
+    [JsonIgnore] public string[] Chosen => [.. Into.Where(Choices.Contains)];
+
+    /// <summary>Adds a language or takes it away again; null = automatic.</summary>
+    public void Choose(string? language)
+    {
+        // A choice that cannot be seen any more must not come back later.
+        Into = language == null ? [] : [.. Chosen];
+        if (language != null && !Into.Remove(language)) Into.Add(language);
+    }
 
     /// <summary>The choices that decide which models have to be here.</summary>
     [JsonIgnore]
-    public (string[] Expected, string Mine, string Theirs, bool HearMe, PowerLevel Level) Needs
+    public (string[] Expected, string Mine, string Theirs, string[] Into, bool HearMe, PowerLevel Level) Needs
     {
-        get => ([.. Expected], MyLanguage, TheirLanguage, HearMe, Level);
-        set => (Expected, MyLanguage, TheirLanguage, HearMe, Level) = ([.. value.Expected], value.Mine, value.Theirs, value.HearMe, value.Level);
+        get => ([.. Expected], MyLanguage, TheirLanguage, [.. Into], HearMe, Level);
+        set => (Expected, MyLanguage, TheirLanguage, Into, HearMe, Level) = ([.. value.Expected], value.Mine, value.Theirs, [.. value.Into], value.HearMe, value.Level);
     }
 
     /// <summary>The user's words are also read out into a virtual microphone.</summary>
@@ -170,6 +183,12 @@ public sealed class Settings
         if (Languages.Find(s.MyLanguage) == null) s.MyLanguage = Texts.OfUser;
         if (Languages.Find(s.TheirLanguage) == null) s.TheirLanguage = "en";
         if (s.Expected.Count == 0) s.Expected.Add(s.MyLanguage);
+        // Before 2.0.1 it was one language or automatic, and that one could be any.
+        if (file["FollowTheirs"] is JsonValue follow && follow.TryGetValue(out bool auto) && !auto && file["Into"] == null && s.TheirLanguage != s.MyLanguage)
+        {
+            s.Into = [s.TheirLanguage];
+            if (!s.Expected.Contains(s.TheirLanguage)) s.Expected.Add(s.TheirLanguage);
+        }
         foreach (var p in s.Speakers.Values) (p.Language, p.Usual) = (Languages.Find(p.Language)?.Code, Languages.Find(p.Usual)?.Code);
         return s;
     }

@@ -10,7 +10,7 @@
             <StackPanel>
               <TextBlock Text="{Binding Person.Name}" Foreground="{Binding Person.Bright}" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis" FontSize="{Binding DataContext.NameSize, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding DataContext.ShowNames, RelativeSource={RelativeSource AncestorType=Window}, Converter={x:Static v:Shown.Now}}"/>
               <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="#C6BFD6"/></TextBlock>
-              <TextBlock Text="{Binding Second}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding HasSecond, Converter={x:Static v:Shown.Now}}"/>
+              <TextBlock Text="{Binding More}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="White" FontSize="{Binding DataContext.TextSize, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="{Binding HasMore, Converter={x:Static v:Shown.Now}}"/>
               <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Foreground="#B0AABF" FontSize="{Binding DataContext.SourceSize, RelativeSource={RelativeSource AncestorType=Window}}">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock">

@@ -103,18 +103,18 @@ public class EchoGateTests
     }
 }
 
-public class SecondLanguageTests
+public class MoreLanguagesTests
 {
     [Fact]
-    public void The_second_translation_survives_the_way_to_the_window()
+    public void Further_translations_survive_the_way_to_the_window()
     {
         using var pipe = new MemoryStream();
-        new Wire(Stream.Null, pipe).Send(new CaptionMessage(new Caption(2, 5, "tr", "Kuzeye gidelim", "Пойдём на север", 3, CaptionStage.Final, 90, "Let's go north")));
-        new Wire(Stream.Null, pipe).Send(new Open(2, new TrackSettings("Ayşe", "tr", "ru", Second: "en")));
+        new Wire(Stream.Null, pipe).Send(new CaptionMessage(new Caption(2, 5, "tr", "Kuzeye gidelim", "Пойдём на север", 3, CaptionStage.Final, 90, "Let's go north\nGehen wir nach Norden")));
+        new Wire(Stream.Null, pipe).Send(new Open(2, new TrackSettings("Ayşe", "tr", "ru", More: ["en", "de"])));
         pipe.Position = 0;
         var got = new List<Message>();
         new Wire(pipe, Stream.Null).Run(got.Add, (_, _, _) => { });
-        Assert.Equal("Let's go north", Assert.IsType<CaptionMessage>(got[0]).Caption.Second);
-        Assert.Equal("en", Assert.IsType<Open>(got[1]).Settings.Second);
+        Assert.Equal("Let's go north\nGehen wir nach Norden", Assert.IsType<CaptionMessage>(got[0]).Caption.More);
+        Assert.Equal(["en", "de"], Assert.IsType<Open>(got[1]).Settings.More!);
     }
 }

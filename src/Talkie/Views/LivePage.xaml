@@ -14,6 +14,22 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Words that can be marked with the mouse -->
+    <Style x:Key="Said" TargetType="TextBox">
+      <Setter Property="IsReadOnly" Value="True"/>
+      <Setter Property="IsUndoEnabled" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="TextBlock.LineHeight" Value="25"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="SelectionBrush" Value="{DynamicResource AccentBg}"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <!-- The menu of the whole line. Without one a press on marked words opens the English menu of WPF -->
+      <Setter Property="ContextMenu" Value="{Binding ContextMenu, RelativeSource={RelativeSource AncestorType=Grid}}"/>
+      <Setter Property="Margin" Value="-2,0"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border x:Name="PART_ContentHost" Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <DataTemplate x:Key="Who">
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -118,7 +134,10 @@
                 </DockPanel>
                 <TextBlock Text="{Binding MineHint}" Style="{StaticResource Small}" Margin="0,9,0,0"/>
                 <StackPanel x:Name="MineBody">
-                  <Border Height="4" CornerRadius="2" Background="{DynamicResource Surface3}" Margin="0,10,0,0"><Border x:Name="MineLevel" Height="4" Width="0" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource AccentBg}"/></Border>
+                  <TextBlock Text="{v:T mine.target}" Style="{StaticResource Small}" Margin="0,12,0,8"/>
+                  <Border x:Name="MineInto"/>
+                  <TextBlock x:Name="MineAdd" Text="{v:T mine.add}" Style="{StaticResource Small}" Foreground="{DynamicResource Faint}"/>
+                  <Border Height="4" CornerRadius="2" Background="{DynamicResource Surface3}" Margin="0,6,0,0"><Border x:Name="MineLevel" Height="4" Width="0" CornerRadius="2" HorizontalAlignment="Left" Background="{DynamicResource AccentBg}"/></Border>
                   <TextBlock x:Name="ShareHint" Style="{StaticResource Small}" Foreground="{DynamicResource Faint}" Margin="0,10,0,0"/>
                 </StackPanel>
               </StackPanel>
@@ -157,7 +176,8 @@
         </ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <Grid Margin="0,0,0,20" MaxWidth="864" HorizontalAlignment="Left">
+            <Grid x:Name="Line" Margin="0,0,0,20" MaxWidth="864" HorizontalAlignment="Left" Background="Transparent" ContextMenuOpening="OnLineMenu">
+              <Grid.ContextMenu><ContextMenu/></Grid.ContextMenu>
               <Grid.ColumnDefinitions><ColumnDefinition Width="54"/><ColumnDefinition/></Grid.ColumnDefinitions>
               <v:Avatar Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1,-2,0,0" Person="{Binding Person}" Tint="{Binding Person.Tint}" Initial="{Binding Person.Initial}" Active="{Binding IsLive}"/>
               <StackPanel Grid.Column="1">
@@ -165,12 +185,19 @@
                   <TextBlock Text="{Binding Person.Name}" Foreground="{Binding Person.Tint}" FontSize="14" FontWeight="Bold"/>
                   <Border Background="{DynamicResource Surface2}" CornerRadius="5" Padding="6,1,6,2" Margin="9,0,0,0" VerticalAlignment="Center" Visibility="{Binding LanguageTag, Converter={x:Static v:Shown.Now}}"><TextBlock Text="{Binding LanguageTag}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource Muted}"/></Border>
                   <TextBlock Text="{Binding TimeText}" FontSize="12.5" Foreground="{DynamicResource Faint}" Margin="9,0,0,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                  <Button x:Name="CopyLine" Style="{StaticResource Quiet}" Height="26" Padding="6,0" Margin="7,-5,0,-5" Opacity="0" IsTabStop="False" v:Ui.Icon="{v:Icon copy}" ToolTip="{v:T copy.message}" AutomationProperties.Name="{v:T copy.message}" Click="OnCopyLine"/>
                 </StackPanel>
-                <TextBlock TextWrapping="Wrap" FontSize="18" LineHeight="25"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="{DynamicResource Faint}"/></TextBlock>
-                <TextBlock Text="{Binding Second}" TextWrapping="Wrap" FontSize="18" LineHeight="25" Visibility="{Binding HasSecond, Converter={x:Static v:Shown.Now}}"/>
-                <TextBlock Text="{Binding Source}" Style="{StaticResource Body}" Margin="0,2,0,0" Visibility="{Binding HasSource, Converter={x:Static v:Shown.Now}}"/>
+                <TextBlock x:Name="Growing" Visibility="Collapsed" TextWrapping="Wrap" FontSize="18" LineHeight="25"><Run Text="{Binding Solid, Mode=OneWay}"/><Run Text="{Binding Tail, Mode=OneWay}" Foreground="{DynamicResource Faint}"/></TextBlock>
+                <TextBox x:Name="Words" Text="{Binding Text, Mode=OneWay}" Style="{StaticResource Said}"/>
+                <TextBox Text="{Binding More, Mode=OneWay}" Style="{StaticResource Said}" Visibility="{Binding HasMore, Converter={x:Static v:Shown.Now}}"/>
+                <TextBox Text="{Binding Source, Mode=OneWay}" Style="{StaticResource Said}" FontSize="14" TextBlock.LineHeight="20" Foreground="{DynamicResource Muted}" Margin="-2,2,-2,0" Visibility="{Binding HasSource, Converter={x:Static v:Shown.Now}}"/>
               </StackPanel>
             </Grid>
+            <DataTemplate.Triggers>
+              <Trigger SourceName="Line" Property="IsMouseOver" Value="True"><Setter TargetName="CopyLine" Property="Opacity" Value="1"/></Trigger>
+              <!-- The newest words of an open sentence are paler; only finished ones hold still long enough to be marked -->
+              <DataTrigger Binding="{Binding IsLive}" Value="True"><Setter TargetName="Growing" Property="Visibility" Value="Visible"/><Setter TargetName="Words" Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </DataTemplate.Triggers>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>

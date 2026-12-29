@@ -101,6 +101,14 @@ static class Rows
         return p;
     }
 
+    /// <summary>Automatic, or as many of the expected languages as the user likes.</summary>
+    public static WrapPanel Into(Model.Session session, Action? after = null)
+    {
+        var (s, chosen) = (session.Settings, session.Settings.Chosen);
+        (string, bool, Action<bool>) Chip(string text, bool on, string? language) => (text, on, _ => { session.TranslateMeInto(language); after?.Invoke(); });
+        return Chips([Chip(Texts.T("extra.Auto"), chosen.Length == 0, null), .. s.Choices.Select(l => Chip(Texts.Name(l), chosen.Contains(l), l))]);
+    }
+
     /// <summary>A large button for one of several ways, with room for an explanation.</summary>
     public static RadioButton Tile(string group, bool on, Action choose, params UIElement[] parts)
     {

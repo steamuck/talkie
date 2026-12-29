@@ -192,7 +192,8 @@ public sealed partial class Session
 
     public void PreviewVoice()
     {
-        var language = SpeechSynthesizer.Supports(Settings.TheirLanguage) ? Settings.TheirLanguage : "en";
+        var first = Settings.Chosen.FirstOrDefault() ?? Settings.TheirLanguage;
+        var language = SpeechSynthesizer.Supports(first) ? first : "en";
         _engine?.Send(new Say(0, Texts.In(language, "voice.sample"), language, Settings.MyVoice));
     }
 }

@@ -104,13 +104,15 @@ With **My words** on, Talkie also listens to your microphone. Your words are wri
 2. With two screens, share the one with the subtitles.
 3. If you do not want to show your whole screen, share Talkie's own window. All lines appear there as well.
 
-**Which language?** Talkie follows what the others speak. If they speak two foreign languages, your translation is written in both, one below the other (two at most). Until somebody has spoken it uses Settings > My words > **Until somebody has spoken**. To fix the language yourself, change **Language of the others** in the same place.
+**Which language?** On the card **My words** of the Live page, choose as many of the languages you added as you like. Your words are written in all of them, one below the other in the order you chose, until you change it. Every language is translated separately, so fewer are faster.
+
+On **Automatic**, Talkie follows what the others speak (two languages at most). Until somebody has spoken it uses Settings > My words > **Until somebody has spoken**.
 
 - When you mute yourself in Discord, Talkie does not listen either. Without the advanced connection this needs a visible Discord window.
 - **Push-to-talk:** Talkie also hears what you say while the key is up. If you do not want that, mute yourself in Discord or turn the switch off.
 - **Headphones work best.** With loudspeakers Talkie filters out what comes back through your microphone, but if you talk at the same time as somebody else, some of your words may be lost.
 
-Your translation can also go out as a voice: Settings > My words > **Where my translation goes** > **As a voice, into a virtual microphone**. Then choose the virtual cable as the microphone in the game or in Discord. With Steam installed, "Steam Streaming Microphone" is already there. Otherwise [VB-CABLE](https://vb-audio.com/Cable/) is free. With two languages only the first one is spoken.
+Your translation can also go out as a voice: Settings > My words > **Where my translation goes** > **As a voice, into a virtual microphone**. Then choose the virtual cable as the microphone in the game or in Discord. With Steam installed, "Steam Streaming Microphone" is already there. Otherwise [VB-CABLE](https://vb-audio.com/Cable/) is free. With several languages only the first one is spoken.
 
 ## Reading aloud
 

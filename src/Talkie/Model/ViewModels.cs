@@ -86,7 +86,7 @@ public sealed class Person(int track, string key, string name, string? picture, 
 /// <summary>One spoken sentence in the transcript and in the subtitles.</summary>
 public sealed class LineView(Person person, long id) : Observable
 {
-    string _source = "", _solid = "", _tail = "", _tag = "", _second = "";
+    string _source = "", _solid = "", _tail = "", _tag = "", _more = "";
     CaptionStage _stage;
     bool _showSource = true;
 
@@ -101,13 +101,15 @@ public sealed class LineView(Person person, long id) : Observable
 
     public string Source { get => _source; private set => Set(ref _source, value); }
     /// <summary>Words of the translation that no longer change.</summary>
-    public string Solid { get => _solid; private set => Set(ref _solid, value); }
+    public string Solid { get => _solid; private set { if (Set(ref _solid, value)) Raise(nameof(Text)); } }
     /// <summary>Newest words, still subject to change.</summary>
-    public string Tail { get => _tail; private set => Set(ref _tail, value); }
+    public string Tail { get => _tail; private set { if (Set(ref _tail, value)) Raise(nameof(Text)); } }
     public string Text => Solid + Tail;
-    /// <summary>The same in the second language, when the listeners speak two.</summary>
-    public string Second { get => _second; private set { if (Set(ref _second, value)) Raise(nameof(HasSecond)); } }
-    public bool HasSecond => Second.Length > 0;
+    /// <summary>The same in the further languages, each on a line of its own.</summary>
+    public string More { get => _more; private set { if (Set(ref _more, value)) Raise(nameof(HasMore)); } }
+    public bool HasMore => More.Length > 0;
+    /// <summary>In every language it was translated into.</summary>
+    public string Translations => HasMore ? Text + "\n" + More : Text;
     /// <summary>The language of this line was already counted for its speaker.</summary>
     public bool Counted { get; set; }
     /// <summary>It has left the screen. A late correction does not bring it back.</summary>
@@ -126,7 +128,7 @@ public sealed class LineView(Person person, long id) : Observable
         var waiting = c.Translation.Length == 0;
         Solid = waiting ? "" : c.Translation[..Math.Min(c.Stable, c.Translation.Length)];
         Tail = waiting ? c.Source : c.Translation[Math.Min(c.Stable, c.Translation.Length)..];
-        Second = waiting ? "" : c.Second;
+        More = waiting ? "" : c.More;
         Source = c.Source;
         HasSource = !waiting && c.Translation != c.Source;
         LanguageTag = c.Language?.ToUpperInvariant() ?? "";

@@ -16,9 +16,11 @@ public sealed class EngineCore : ITrackSink, IDisposable
         public required TrackSettings Settings;
         public required long Id;
         public string? Language;
-        public string Source = "", Settled = "", Translated = "", Translation = "", Working = "", Second = "";
-        /// <summary>What <see cref="Second"/> translates, and into which language.</summary>
-        public (string Text, string Language, string Target) SecondFrom;
+        public string Source = "", Settled = "", Translated = "", Translation = "", Working = "";
+        /// <summary>The further languages: what was translated, from which language, and how it reads.</summary>
+        public readonly Dictionary<string, (string From, string Language, string Text)> More = [];
+        /// <summary>The further languages these words still have to be translated into.</summary>
+        public IEnumerable<string> Others => Settings.More?.Where(t => t != Settings.Target && t != Language) ?? [];
         public (string Language, string Target) TranslatedFrom;
         public int Stable, Latency;
         public long Stamp, LiveAt;
@@ -301,7 +303,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
             if (language == line.Settings.Target || language == null && final)
             {
                 line.Translation = text;
-                line.Second = "";
+                line.More.Clear();
                 line.Stable = final ? text.Length : settled.Length;
                 if (final) line.Stage = CaptionStage.Polished;
                 line.Latency = (int)Stopwatch.GetElapsedTime(stamp).TotalMilliseconds;
@@ -323,7 +325,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
         _translate.Release();
     }
 
-    void Emit(Line l) => CaptionReady?.Invoke(new(l.Track.Id, l.Id, l.Language, l.Source, l.Translation, l.Stable, l.Stage, l.Latency, l.Second));
+    void Emit(Line l) => CaptionReady?.Invoke(new(l.Track.Id, l.Id, l.Language, l.Source, l.Translation, l.Stable, l.Stage, l.Latency, string.Join('\n', l.Others.Select(t => l.More.GetValueOrDefault(t).Text).Where(t => !string.IsNullOrEmpty(t)))));
 
     // ---- live translation thread -----------------------------------------------------------------------------------
 
@@ -350,7 +352,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                     var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
                     if (!known) _translateMs += (ms - _translateMs) * .1;
                     Publish(line, text, language, target, result, final);
-                    TranslateSecond(line, text, language, final, cancel.Token);
+                    TranslateMore(line, text, language, final, cancel.Token);
                 }
                 catch (OperationCanceledException) when (!_stop.IsCancellationRequested) { }
                 catch (NotSupportedException) { }
@@ -371,7 +373,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                 if (line != null)
                 {
                     // Bounds the load: live updates use at most about two thirds of one worker, however slow the machine is.
-                    var due = line.LiveAt + (long)(Math.Max(160, _translateMs * (line.Settings.Second == null ? 1.5 : 3)) * Stopwatch.Frequency / 1000);
+                    var due = line.LiveAt + (long)(Math.Max(160, _translateMs * 1.5 * (1 + line.Others.Count())) * Stopwatch.Frequency / 1000);
                     wait = (int)Math.Max(0, (due - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
                     if (wait == 0) { _live.Remove(line.Track.Id); line.LiveAt = Stopwatch.GetTimestamp(); }
                 }
@@ -407,14 +409,15 @@ public sealed class EngineCore : ITrackSink, IDisposable
     {
         if (_quality == null) { Speak(line, line.Translation); return; }
         PolishLater(line, line.Source, line.Language!, line.Settings.Target, line.Translation);
-        if (line.SecondFrom == (line.Source, line.Language!, line.Settings.Second!) && line.Second.Length > 0) PolishLater(line, line.Source, line.Language!, line.Settings.Second!, line.Second);
+        foreach (var target in line.Others)
+            if (line.More.TryGetValue(target, out var m) && (m.From, m.Language) == (line.Source, line.Language!) && m.Text.Length > 0) PolishLater(line, line.Source, line.Language!, target, m.Text);
     }
 
     void PolishLater(Line line, string text, string language, string target, string draft)
     {
         _polish.AddLast((line, text, language, target, draft));
         // Falling behind helps nobody: the oldest waiting lines keep their good first translation.
-        while (_polish.Count > 4)
+        while (_polish.Count > Math.Max(4, 1 + line.Others.Count()))
         {
             var skipped = _polish.First!.Value;
             _polish.RemoveFirst();
@@ -424,26 +427,28 @@ public sealed class EngineCore : ITrackSink, IDisposable
     }
 
     /// <summary>For listeners of another language than the first. Never delays a finished sentence of somebody else.</summary>
-    void TranslateSecond(Line line, string text, string language, bool final, CancellationToken cancel)
+    void TranslateMore(Line line, string text, string language, bool final, CancellationToken cancel)
     {
-        var target = line.Settings.Second;
-        lock (_gate)
+        string[] targets;
+        lock (_gate) targets = [.. line.Others];
+        foreach (var target in targets)
         {
-            if (target == null || target == language || target == line.Settings.Target)
+            string? result = null;
+            lock (_gate)
             {
-                if (line.Second.Length > 0) { line.Second = ""; Emit(line); }
-                return;
+                if (!final && _finals.Count > 0) return;
+                if (line.More.TryGetValue(target, out var m) && (m.From, m.Language) == (text, language) && m.Text.Length > 0) result = m.Text;
             }
-            if (!final && _finals.Count > 0) return;
-        }
-        var result = line.SecondFrom == (text, language, target) && line.Second.Length > 0 ? line.Second : _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel, _settings.Familiar);
-        lock (_gate)
-        {
-            if (final && line.Source != text) return;
-            line.SecondFrom = (text, language, target);
-            line.Second = final ? result : Segmenter.OpenEnd(text, result);
-            Emit(line);
-            if (final && _quality != null && !line.Checking) PolishLater(line, text, language, target, result);
+            var known = result != null;
+            result ??= _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel, _settings.Familiar);
+            lock (_gate)
+            {
+                if (final && line.Source != text) return;
+                line.More[target] = (text, language, final ? result : Segmenter.OpenEnd(text, result));
+                Emit(line);
+                // What was there already is waiting for its polish since the first language was finished.
+                if (final && !known && _quality != null && !line.Checking) PolishLater(line, text, language, target, result);
+            }
         }
     }
 
@@ -473,8 +478,8 @@ public sealed class EngineCore : ITrackSink, IDisposable
             {
                 if (!first)
                 {
-                    if (job.Line.Source != job.Source || job.Line.Stage == CaptionStage.Live || job.Line.Settings.Second != target) continue;
-                    job.Line.Second = result;
+                    if (job.Line.Source != job.Source || job.Line.Stage == CaptionStage.Live || !job.Line.Others.Contains(target)) continue;
+                    job.Line.More[target] = (job.Source, job.Language, result);
                     Emit(job.Line);
                     continue;
                 }

@@ -131,11 +131,11 @@ public sealed partial class Session
 
     // ---- the user's own words ---------------------------------------------------------------------------------------
 
-    /// <summary>The languages the others speak, or the chosen one as long as those are unknown.</summary>
+    /// <summary>The chosen languages. Without a choice those the others speak, or the usual one as long as they are unknown.</summary>
     string[] Targets(Person me)
     {
+        if (Settings.Chosen is { Length: > 0 } wanted) return wanted;
         var mine = me.Language ?? Settings.MyLanguage;
-        if (!Settings.FollowTheirs) return [Settings.TheirLanguage];
         var usual = Settings.TheirLanguage != mine ? Settings.TheirLanguage : Settings.Expected.FirstOrDefault(l => l != mine) ?? mine;
         // In a call the words are meant for the people there, not for a video that runs beside it.
         var origin = Room.Length > 0 ? Origin.Discord : Origin.Desktop;
@@ -157,14 +157,24 @@ public sealed partial class Session
     Phrase DescribeMine()
     {
         if (!Settings.HearMe) return new("mine.off");
-        if (Me is not { } me) return IsActive && Settings.HearDiscord ? new("mine.nocall") : Settings.FollowTheirs ? new("mine.follow") : new("mine.into", Texts.Name(Settings.TheirLanguage));
+        var chosen = Settings.Chosen;
+        if (Me is not { } me) return IsActive && Settings.HearDiscord ? new("mine.nocall") : chosen.Length == 0 ? new("mine.follow") : new("mine.into", string.Join(" + ", chosen.Select(Texts.Name)));
         if (_selfMuted) return new("mine.muted");
         if (_into is [var only] && only == me.Language) return new("mine.same");
-        var known = !Settings.FollowTheirs || _byTrack.Values.Any(p => !p.IsMe && !p.Muted && p.Spoken.Keys.Any(_into.Contains));
+        var known = chosen.Length > 0 || _byTrack.Values.Any(p => !p.IsMe && !p.Muted && p.Spoken.Keys.Any(_into.Contains));
         return new(known ? "mine.into" : "mine.guess", string.Join(" + ", _into.Select(Texts.Name)));
     }
 
     string MyName => Settings.MyName ?? _selfName ?? Texts.T("person.me");
+
+    /// <summary>Adds a language the user's words go into, or takes it away again; null = whatever the others speak.</summary>
+    public void TranslateMeInto(string? language)
+    {
+        var known = Settings.Spoken;
+        Settings.Choose(language);
+        MineChanged(Settings.Spoken.Except(known).Any());
+        Raise(nameof(Settings));
+    }
 
     /// <summary>After anything about the user's own words was changed.</summary>
     public void MineChanged(bool engine = false, bool microphone = false)
@@ -185,7 +195,7 @@ public sealed partial class Session
         // Everybody gets a voice of their own; ten are available and the user keeps the chosen one.
         var voice = p.IsMe ? Settings.MyVoice : (Settings.MyVoice + 1 + Place(p.Key) % 9) % 10;
         if (p.IsMe) p.Into = (_into = Targets(p)) is [var only] && only == p.Language ? [] : _into;
-        _engine?.Send(new Open(p.Track, new TrackSettings(p.Name, p.Language, p.IsMe ? _into[0] : Settings.MyLanguage, speak, voice, Second: p.IsMe ? _into.ElementAtOrDefault(1) : null)));
+        _engine?.Send(new Open(p.Track, new TrackSettings(p.Name, p.Language, p.IsMe ? _into[0] : Settings.MyLanguage, speak, voice, More: p.IsMe ? _into[1..] : null)));
     }
 
     /// <summary>Until the speaker is known, only the languages of the call are.</summary>
