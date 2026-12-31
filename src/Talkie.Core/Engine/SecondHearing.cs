@@ -28,7 +28,7 @@ sealed class Check(float[] audio, string language, Action done)
 /// Hears finished sentences again with a stronger model: Turkish on the processor, eight other languages on the graphics
 /// card. It starts when the speaker pauses, so the better text is usually there before the sentence counts as over.
 /// </summary>
-sealed class SecondHearing : IDisposable
+sealed class SecondHearing : IDisposable, ISecondListener
 {
     const int Longest = 16000 * 34, Shortest = 16000 * 3 / 10;
     readonly TextLanguage _letters;

@@ -2,8 +2,15 @@ using Microsoft.ML.OnnxRuntime;
 
 namespace Talkie.Engine;
 
+/// <summary>Puts what was said into another language, also while only the beginning of it is known.</summary>
+public interface ITranslator : IDisposable
+{
+    /// <param name="familiar">Address one person the way friends do, unless the source does not.</param>
+    string Translate(string text, string source, string target, CancellationToken cancel = default, bool familiar = true);
+}
+
 /// <summary>VoxNexus-MT 0.6B (INT4) on the CPU. Fast enough to retranslate a sentence on every new word.</summary>
-public sealed class FastTranslator : IDisposable
+public sealed class FastTranslator : ITranslator
 {
     const int Layers = 6, Capacity = 512, HeadDim = 256, Bos = 2;
     internal const int Eos = 1;

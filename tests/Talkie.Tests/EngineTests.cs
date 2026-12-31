@@ -151,6 +151,40 @@ public class ContestTests
     public void Somebody_who_changes_the_language_is_followed() => Assert.Equal("en", Run(3, "tr", Mumbling, English)[^1].Language);
 
     [Fact]
+    public void A_word_or_two_are_in_the_usual_language_even_if_they_sound_a_little_more_like_another_one()
+    {
+        // Longer speech is judged as it sounds, and so is a word of somebody whose language is only a guess.
+        string? Last(double seconds, bool known)
+        {
+            var contest = new Contest([new Rival(["tr"], () => new Actor("onu buldum", -.6f), 5, 10, -.9f, true), new Rival(["de"], () => new Actor("ein und Baum", -.1f), 5, 10, -.9f, true)], null, TextLanguageTests.Letters, "tr", known);
+            for (var t = 0.0; t < seconds + .5; t += .032) contest.Push(new float[512]);
+            contest.Finish();
+            AsrResult last = default;
+            while (contest.Next() is { } r) last = r;
+            return last.Language;
+        }
+        Assert.Equal("tr", Last(.8, true));
+        Assert.Equal("de", Last(.8, false));
+        Assert.Equal("de", Last(2.5, true));
+    }
+
+    [Fact]
+    public void A_name_that_is_found_later_brings_its_language()
+    {
+        string? Last(string? later)
+        {
+            var contest = new Contest([new Rival(["tr"], () => new Actor("onu buldum", -.4f), 5, 10, -.9f, true), new Rival(["de"], () => new Actor("ein und Baum", -.35f), 5, 10, -.9f, true)], null, TextLanguageTests.Letters, null);
+            AsrResult last = default;
+            for (var t = 0.0; t < 1.6; t += .032) { if (t is > .8 and < .84) contest.Expect(later); contest.Push(new float[512]); while (contest.Next() is { } r) last = r; }
+            contest.Finish();
+            while (contest.Next() is { } r) last = r;
+            return last.Language;
+        }
+        Assert.Equal("de", Last(null));
+        Assert.Equal("tr", Last("tr"));
+    }
+
+    [Fact]
     public void Clear_words_stay_when_the_last_hearing_fails()
     {
         var contest = new Contest([new Rival(["tr"], () => new Actor("a b c d e f g h i j k l", -1.2f), 5, 10, -.9f, true), new Rival(["en"], () => new Actor("hold on I hear footsteps behind us right now", -.15f, -1.6f), 5, 10, -.9f, false)], null, TextLanguageTests.Letters, "en");
@@ -481,11 +515,16 @@ public class WireTests
         wire.Send(new Open(7, new TrackSettings("Алина", null, "tr")));
         wire.SendAudio(7, new short[20000].Select((_, i) => (short)(i % 3)).ToArray());
         wire.Send(new Withdrawn(7, 42));
+        wire.Send(new Hold(7, true));
+        wire.Send(new TakeBack(7, 3200));
+        wire.Send(new Open(7, new TrackSettings("", null, "tr"), true));
         await server.DisposeAsync();
         await reader.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal("Алина", Assert.IsType<Open>(got[0]).Settings.Name);
         Assert.Equal((7, 16000, 19999), got[1]);
         Assert.Equal(42, Assert.IsType<Withdrawn>(got[2]).Id);
+        Assert.Equal([new Hold(7, true), new TakeBack(7, 3200)], got[3..5]);
+        Assert.True(Assert.IsType<Open>(got[5]).Anew && !((Open)got[0]).Anew);
     }
 }
 

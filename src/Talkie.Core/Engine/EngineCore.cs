@@ -27,13 +27,17 @@ public sealed class EngineCore : ITrackSink, IDisposable
         public CaptionStage Stage;
         /// <summary>The second listener may still improve the sentence, so nothing slow or loud is done with it yet.</summary>
         public bool Checking;
+        /// <summary>The speaker has finished it, and it still waits for its translation.</summary>
+        public bool Over, Due;
+        /// <summary>It turned out that these words are somebody else's.</summary>
+        public bool Gone;
         public CancellationTokenSource? Running;
     }
 
     readonly EngineSettings _settings;
     readonly Recognizer _ears;
     readonly VadModel _vad;
-    readonly FastTranslator _fast;
+    readonly ITranslator _fast;
     readonly Lock _qualityUse = new();
     volatile QualityTranslator? _quality;
     volatile bool _crowded;
@@ -98,6 +102,14 @@ public sealed class EngineCore : ITrackSink, IDisposable
         for (var i = 0; i < _ears.Listeners; i++) { var first = i == 0; Start("Talkie ASR", () => Recognize(first), ThreadPriority.AboveNormal); }
         Start("Talkie MT", TranslateLoop, ThreadPriority.Normal);
         if (_voice != null) Start("Talkie TTS", SpeakLoop, ThreadPriority.Normal);
+    }
+
+    /// <summary>For tests: only what becomes of words that were understood already.</summary>
+    internal EngineCore(EngineSettings settings, ITranslator fast)
+    {
+        (_settings, _fast, _ears, _vad, _letters) = (settings, fast, null!, null!, null!);
+        _glossary = Glossary.Load(Path.Combine(settings.Root, "assets", "glossary.json"));
+        Start("Talkie MT", TranslateLoop, ThreadPriority.Normal);
     }
 
     /// <summary>To be called once somebody listens to the events: fetches everything that the first word can do without.</summary>
@@ -194,20 +206,33 @@ public sealed class EngineCore : ITrackSink, IDisposable
 
     // ---- input -------------------------------------------------------------------------------------------------
 
-    public void OpenTrack(int id, TrackSettings settings)
+    /// <param name="anew">Somebody else speaks there from now on.</param>
+    public void OpenTrack(int id, TrackSettings settings, bool anew = false)
     {
         if (_tracks.TryGetValue(id, out var t) && !t.Closing)
         {
             var changed = (t.Settings.Language, t.Settings.Likely) != (settings.Language, settings.Likely);
             t.Settings = settings;
-            if (changed) t.Relearn();
+            if (anew) { t.Renew(); _audio.Release(); }
+            else if (changed) t.Relearn();
         }
-        else _tracks[id] = new Track(id, settings, _vad, _settings.Expected, this);
+        else _tracks[id] = new Track(id, settings, _vad.CreateState(), _settings.Expected, this);
     }
 
     public void CloseTrack(int id)
     {
         if (_tracks.TryGetValue(id, out var t)) { t.Closing = true; _audio.Release(); }
+    }
+
+    /// <summary>More words of this speaker follow later than usual. Until they are here, nothing that is missing counts as a pause.</summary>
+    public void HoldTrack(int id, bool on) { if (_tracks.TryGetValue(id, out var t)) t.Held = on; }
+
+    /// <summary>Forgets the last samples of this speaker: they were somebody else's, or come once more without the voices of others.</summary>
+    public void TakeBack(int id, int samples)
+    {
+        if (samples <= 0 || !_tracks.TryGetValue(id, out var t) || t.Closing) return;
+        t.TakeBack(samples);
+        _audio.Release();
     }
 
     /// <summary>16 kHz mono samples of one speaker.</summary>
@@ -253,7 +278,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Fault?.Invoke(Trouble.Worker, e.Message);
-            _tracks[t.Id] = new Track(t.Id, t.Settings, _vad, _settings.Expected, this);
+            _tracks[t.Id] = new Track(t.Id, t.Settings, _vad.CreateState(), _settings.Expected, this);
             t.Dispose();
             return false;
         }
@@ -266,7 +291,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
     {
         lock (_gate)
         {
-            if (_lines.Remove(id, out var line)) { line.Stage = CaptionStage.Polished; line.Running?.Cancel(); }
+            if (_lines.Remove(id, out var line)) { (line.Stage, line.Gone, line.Due) = (CaptionStage.Polished, true, false); line.Running?.Cancel(); }
             if (_live.TryGetValue(track.Id, out var l) && l.Id == id) _live.Remove(track.Id);
         }
         CaptionWithdrawn?.Invoke(track.Id, id);
@@ -294,12 +319,20 @@ public sealed class EngineCore : ITrackSink, IDisposable
                 if (!checking) Finish(line);
                 return;
             }
+            if (line.Language != language)
+            {
+                // What was translated, or still is, was taken for another language.
+                line.Running?.Cancel();
+                (line.Translated, line.TranslatedFrom) = ("", default);
+                if (line.Language == line.Settings.Target) line.Translation = "";
+            }
             line.Language = language;
             line.Source = text;
             line.Settled = settled;
             line.Stamp = stamp;
             // A line that was finished may reopen when the speaker carries on after a breath.
             line.Stage = CaptionStage.Live;
+            (line.Over, line.Due) = (final, false);
             if (language == line.Settings.Target || language == null && final)
             {
                 line.Translation = text;
@@ -317,6 +350,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                 if (_live.TryGetValue(track.Id, out var l) && l == line) _live.Remove(track.Id);
                 // Often the finished sentence is already being translated since the speaker paused.
                 if (line.Working != text) line.Running?.Cancel();
+                line.Due = true;
                 _finals.Enqueue(line);
             }
             else if (language != null && settled.Length > 3 && settled != line.Translated) _live[track.Id] = line;
@@ -325,7 +359,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
         _translate.Release();
     }
 
-    void Emit(Line l) => CaptionReady?.Invoke(new(l.Track.Id, l.Id, l.Language, l.Source, l.Translation, l.Stable, l.Stage, l.Latency, string.Join('\n', l.Others.Select(t => l.More.GetValueOrDefault(t).Text).Where(t => !string.IsNullOrEmpty(t)))));
+    void Emit(Line l) { if (!l.Gone) CaptionReady?.Invoke(new(l.Track.Id, l.Id, l.Language, l.Source, l.Translation, l.Stable, l.Stage, l.Latency, string.Join('\n', l.Others.Select(t => l.More.GetValueOrDefault(t).Text).Where(t => !string.IsNullOrEmpty(t))))); }
 
     // ---- live translation thread -----------------------------------------------------------------------------------
 
@@ -366,8 +400,10 @@ public sealed class EngineCore : ITrackSink, IDisposable
         lock (_gate)
         {
             wait = 0;
-            final = _finals.TryDequeue(out line);
-            if (!final)
+            // Whoever carried on, or turned out to speak the user's language, is still in the queue.
+            while ((final = _finals.TryDequeue(out line)) && !line!.Due) { }
+            if (final) line!.Due = false;
+            else
             {
                 line = _live.Values.MinBy(l => l.LiveAt);
                 if (line != null)
@@ -390,11 +426,13 @@ public sealed class EngineCore : ITrackSink, IDisposable
     {
         lock (_gate)
         {
-            (line.Translated, line.TranslatedFrom) = (text, (language, target));
-            if (final && line.Source != text) return;
+            if (line.Language != language) return;
+            (line.Translated, line.TranslatedFrom) = (text, default);
+            if (final && (line.Source != text || !line.Over)) return;
             if (!final) result = Segmenter.OpenEnd(text, result);
             // Half a word may have no translation yet. What stands there is better than nothing.
             if (!final && result.Length == 0) return;
+            line.TranslatedFrom = (language, target);
             line.Stable = final ? result.Length : Segmenter.StablePrefix(line.Translation, result);
             line.Translation = result;
             line.Latency = (int)Stopwatch.GetElapsedTime(line.Stamp).TotalMilliseconds;
@@ -430,7 +468,8 @@ public sealed class EngineCore : ITrackSink, IDisposable
     void TranslateMore(Line line, string text, string language, bool final, CancellationToken cancel)
     {
         string[] targets;
-        lock (_gate) targets = [.. line.Others];
+        // In the meantime it may have turned out to be another language. Then the others are not the same either.
+        lock (_gate) if (line.Language == language) targets = [.. line.Others]; else return;
         foreach (var target in targets)
         {
             string? result = null;
@@ -443,7 +482,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
             result ??= _fast.Translate(_glossary.ToPlain(text, language), language, target, cancel, _settings.Familiar);
             lock (_gate)
             {
-                if (final && line.Source != text) return;
+                if (line.Language != language || final && (line.Source != text || !line.Over)) return;
                 line.More[target] = (text, language, final ? result : Segmenter.OpenEnd(text, result));
                 Emit(line);
                 // What was there already is waiting for its polish since the first language was finished.
@@ -483,7 +522,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
                     Emit(job.Line);
                     continue;
                 }
-                if (job.Line.Source == job.Source && job.Line.Stage == CaptionStage.Final)
+                if (job.Line.Source == job.Source && job.Line.Language == job.Language && job.Line.Stage == CaptionStage.Final)
                 {
                     job.Line.Translation = result;
                     job.Line.Stable = result.Length;
@@ -516,13 +555,13 @@ public sealed class EngineCore : ITrackSink, IDisposable
 
     void Speak(Line line, string text)
     {
-        if (_voice != null && line.Settings.Speak && text.Length > 0 && _speech.Count < 6) _speech.Add((line, text));
+        if (_voice != null && line.Settings.Speak && !line.Gone && text.Length > 0 && _speech.Count < 6) _speech.Add((line, text));
     }
 
     void SpeakLoop()
     {
         foreach (var (line, text) in _speech.GetConsumingEnumerable(_stop.Token))
-            foreach (var pcm in _voice!.Speak(text, line.Settings.Target, line.Settings.Voice))
+            if (!line.Gone) foreach (var pcm in _voice!.Speak(text, line.Settings.Target, line.Settings.Voice))
                 SpeechReady?.Invoke(line.Track.Id, line.Id, pcm, _voice.SampleRate);
     }
 
@@ -530,7 +569,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
     public void Say(int track, string text, string language, int voice)
     {
         if (_voice == null) return;
-        var t = new Track(track, new TrackSettings("", language, language, true, voice), _vad, _settings.Expected, this);
+        var t = new Track(track, new TrackSettings("", language, language, true, voice), _vad.CreateState(), _settings.Expected, this);
         _speech.Add((new Line { Track = t, Settings = t.Settings, Id = 0 }, text));
     }
 
@@ -545,7 +584,7 @@ public sealed class EngineCore : ITrackSink, IDisposable
         _fast.Dispose();
         _quality?.Dispose();
         _voice?.Dispose();
-        _ears.Dispose();
-        _vad.Dispose();
+        _ears?.Dispose();
+        _vad?.Dispose();
     }
 }

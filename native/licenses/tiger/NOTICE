@@ -1,0 +1,8 @@
+TIGER: Time-frequency Interleaved Gain Extraction and Reconstruction for Efficient Speech Separation
+Mohan Xu, Kai Li, Guo Chen, Xiaolin Hu
+https://github.com/JusperLee/TIGER
+Licensed under the Apache License 2.0, see LICENSE in this folder.
+
+assets/apart.bin is a changed version of the small network "TIGER-speech-small": Talkie added inputs for what is already
+known about a voice (how it sounds, and what was found of it before), and trained the network anew on calls with
+overlapping speech in 13 languages. The program that runs it (src/Talkie.Core/Voices) was written for Talkie.

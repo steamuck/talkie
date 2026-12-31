@@ -1,7 +1,6 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
-using System.Threading.Channels;
 using Talkie.Audio;
+using Talkie.Voices;
 
 namespace Talkie.Discord;
 
@@ -16,17 +15,17 @@ public sealed class DiscordCall : IDiscordSource
     readonly int _only;
     readonly CancellationTokenSource _stop = new();
     readonly AutoResetEvent _wake = new(false);
-    readonly Channel<(short[] Pcm, int Length)> _sound = Channel.CreateBounded<(short[], int)>(new BoundedChannelOptions(300) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
     readonly VoicePrints _prints;
     readonly VoiceRouter _router;
+    readonly Feed _sound;
     readonly Dictionary<ulong, string> _people = [];
     readonly HashSet<ulong> _shown = [];
-    Task? _looking, _hearing;
+    Task? _looking;
     AudioCapture? _capture;
     int _listeningTo;
     string? _room;
     bool _muted, _raised, _quiet = true;
-    long _unreadSince;
+    long _unreadSince, _fresh;
     volatile bool _live;
     (DiscordPhase Phase, string Key) _told = (DiscordPhase.Offline, "");
 
@@ -36,6 +35,8 @@ public sealed class DiscordCall : IDiscordSource
     public event Action<ulong>? MemberLeft;
     public event Action<ulong, ulong>? Recognised;
     public event Action<ulong, ulong>? Named;
+    public event Action<ulong, bool>? Waiting;
+    public event Action<ulong, int>? TakenBack;
     public event Action<bool>? SelfMuted;
     /// <summary>The window does not say which of the names is the user's.</summary>
     public event Action<string>? SelfNamed { add { } remove { } }
@@ -44,27 +45,26 @@ public sealed class DiscordCall : IDiscordSource
     public Phrase? Advice => _live || _room == null || _people.Count == 1 ? null : new("discord.behind");
 
     /// <param name="only">Follows this process instead of Discord, for tests.</param>
-    public DiscordCall(string assets, int only = 0)
+    public DiscordCall(string assets, Apart? apart = null, int only = 0)
     {
         (_assets, _only) = (assets, only);
         _prints = new VoicePrints(Path.Combine(assets, "voiceprint.onnx"));
-        _router = new VoiceRouter(_prints);
+        _router = new VoiceRouter(_prints, apart);
+        _sound = new(_router);
         _router.VoiceReceived += (user, pcm) => VoiceReceived?.Invoke(user, pcm);
         _router.Named += (slot, user) => Named?.Invoke(slot, user);
+        _router.Waiting += (user, on) => Waiting?.Invoke(user, on);
+        _router.TakenBack += (user, samples) => TakenBack?.Invoke(user, samples);
         _router.StrangerHeard += id => Show(id, Texts.T("discord.stranger", id));
         _router.Recognised += (stranger, user) => { Recognised?.Invoke(stranger, user); Hide(stranger); };
         // The user under a server nickname, or somebody they muted: a sign without any sound.
         _router.SilentChanged += (id, silent) => { if (silent) Hide(id); else if (_people.TryGetValue(id, out var name)) Show(id, name); };
     }
 
-    public void Start(Task? after = null)
-    {
-        _looking ??= Task.Factory.StartNew(() => { after?.Wait(); Look(); }, TaskCreationOptions.LongRunning);
-        _hearing ??= Task.Run(Hear);
-    }
+    public void Start(Task? after = null) => _looking ??= Task.Factory.StartNew(() => { after?.Wait(); Look(); }, TaskCreationOptions.LongRunning);
 
-    /// <summary>The user says who a makeshift name really is.</summary>
-    public void Identify(ulong stranger, ulong user) { lock (_router) _router.Merge(stranger, user); }
+    public void Identify(ulong stranger, ulong user) { lock (_router) _router.Identify(stranger, user); }
+    public void Correct(ulong from, ulong to, long since, long until) { lock (_router) _router.Correct(from, to, since, until); }
 
     void Show(ulong id, string name) { if (_shown.Add(id)) MemberJoined?.Invoke(new Member(id, name, null, false)); }
     void Hide(ulong id) { if (_shown.Remove(id)) MemberLeft?.Invoke(id); }
@@ -83,7 +83,8 @@ public sealed class DiscordCall : IDiscordSource
                 window ??= new DiscordWindow(Path.Combine(_assets, "discord.json"), _only);
                 var view = window.Look();
                 Apply(view, window);
-                if (_room != null) pause = !view.Live ? 300 : _router.Busy ? 40 : 250;
+                if (view.Fresh) _fresh = Environment.TickCount64;
+                if (_room != null) pause = !view.Live && Environment.TickCount64 - _fresh > 2500 ? 300 : _router.Busy ? 40 : 250;
             }
             catch (Exception e) when (e is COMException or InvalidCastException)
             {
@@ -136,6 +137,7 @@ public sealed class DiscordCall : IDiscordSource
             }
             _router.Live = _live = view.Live;
             if (view.Live) foreach (var (name, speaking) in view.People!) _router.Speaking(Id(name), speaking);
+            else if (view.Fresh) _router.Glimpse([.. view.People!.Where(p => p.Speaking).Select(p => Id(p.Name))]);
         }
         Tell(DiscordPhase.InCall, "status.listening");
     }
@@ -162,6 +164,7 @@ public sealed class DiscordCall : IDiscordSource
         {
             foreach (var id in _shown.Concat(_people.Keys).ToHashSet()) { _router.Remove(id); Hide(id); }
             _people.Clear();
+            _router.Clear();
             _router.Live = _live = false;
         }
         _room = null;
@@ -172,33 +175,18 @@ public sealed class DiscordCall : IDiscordSource
 
     void OnSound(ReadOnlySpan<short> pcm)
     {
-        var copy = ArrayPool<short>.Shared.Rent(pcm.Length);
-        pcm.CopyTo(copy);
-        _sound.Writer.TryWrite((copy, pcm.Length));
+        _sound.Push(pcm);
         // The first sound after a pause: look at once who it is.
         var quiet = pcm.IndexOfAnyExceptInRange((short)-150, (short)150) < 0;
         if (_quiet && !quiet) _wake.Set();
         _quiet = quiet;
     }
 
-    async Task Hear()
-    {
-        try
-        {
-            await foreach (var (pcm, length) in _sound.Reader.ReadAllAsync(_stop.Token))
-            {
-                lock (_router) _router.Push(pcm.AsSpan(0, length));
-                ArrayPool<short>.Shared.Return(pcm);
-            }
-        }
-        catch (OperationCanceledException) { }
-    }
-
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
-        try { await Task.WhenAll(_looking ?? Task.CompletedTask, _hearing ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { return; }
-        _prints.Dispose();
+        try { await Task.WhenAll(_looking ?? Task.CompletedTask, _sound.DisposeAsync().AsTask()).WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { return; }
+        lock (_router) { _router.Close(); _prints.Dispose(); }
         _wake.Dispose();
     }
 }

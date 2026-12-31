@@ -10,6 +10,7 @@ Windows için canlı konuşma çevirmeni. Discord aramalarını, oyunları ve vi
 
 - **Discord:** Aramadaki herkesi kendi adıyla yazar. Bot gerekmez; başkasının sunucusunda ve özel aramalarda da çalışır.
 - **Masaüstü:** Oyunları, videoları ve başka programlardaki görüşmeleri, her programı ayrı ayrı çevirir. Discord ile **aynı anda** çalışır.
+- **Herkes kendi satırında:** İki kişi üst üste konuşunca seslerini birbirinden ayırır ve her sözü söyleyenin satırına yazar. Bir videodaki ya da oyundaki sesleri de ayrı ayrı yazar.
 - **Benim sözlerim:** Sen konuşunca sözlerin karşındakilerin dilinde yazılır. Bütün ekranını paylaşırsan onlar da okur.
 - **Altyazı:** Oyunun üzerinde durur, tıklamaları geçirir. Her kaynak kendi yerinde: örneğin Discord solda, oyun sağda.
 - **13 dil:** Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, Portekizce, Rusça, Ukraynaca, İtalyanca, Lehçe, Çince, Japonca, Korece. Pencere de bu 13 dilde.
@@ -32,7 +33,7 @@ Bütün ayrıntılar [kullanım kılavuzunda](KULLANIM.md).
 
 ## Bilinen sınırlar
 
-- Discord sesleri karışık verir. **Aynı anda** konuşanların kelimeleri birbirine karışabilir ya da kaybolabilir.
+- Üç ve daha çok kişi **aynı anda** konuşursa ya da bir ses henüz hiç tek başına duyulmadıysa bazı kelimeler kaçabilir. Yanlış kişiye yazılan sözü sağ tıkla düzeltebilirsin, Talkie bundan öğrenir.
 - Altyazı, Discord'da yalnızca **bütün ekran** paylaşıldığında karşıya gider.
 - Tam ekran kipindeki oyunların üzerine altyazı çıkamaz, oyun kenarlıksız pencerede olmalıdır.
 - Makine çevirisidir, hata yapar.
@@ -69,6 +70,7 @@ Talkie is a live speech translator for Discord calls, games and videos on Window
 
 - **Discord:** everybody in the call with their name, without a bot.
 - **Desktop:** games, videos and other calls, each program separately, and at the same time as Discord.
+- **Everybody on their own line:** when people talk at once, their voices are taken apart, in Discord and in every other program.
 - **My words:** what you say appears in the language of the others, who can read it when you share your screen.
 - **Subtitles** above your game, each source in its own place.
 - **13 languages,** for speech, translation and the window: English, Turkish, German, French, Spanish, Portuguese, Russian, Ukrainian, Italian, Polish, Chinese, Japanese, Korean.

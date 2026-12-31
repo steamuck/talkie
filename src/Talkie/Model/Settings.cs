@@ -57,6 +57,13 @@ public sealed class Settings
     /// <summary>Models that would make the result better, but that the user does not want to download.</summary>
     public List<string> Declined { get; set; } = [];
 
+    // ---- telling people apart
+
+    /// <summary>Whether people who talk at the same time are taken apart.</summary>
+    public Extra Apart { get; set; }
+    /// <summary>In a video or a game, too, everybody who talks gets lines of their own.</summary>
+    public bool SplitPrograms { get; set; } = true;
+
     // ---- subtitles
 
     public bool Overlay { get; set; } = true;
@@ -90,8 +97,6 @@ public sealed class Settings
     public bool DiscordByApp { get; set; }
     /// <summary>Public number of that application. Not a secret.</summary>
     public string? DiscordApp { get; set; }
-    /// <summary>Places people left and right in Discord, which tells them apart more surely.</summary>
-    public bool SpreadVoices { get; set; } = true;
     public string? ProtectedPass { get; set; }
 
     /// <summary>Language and mute choices per Discord user or application.</summary>

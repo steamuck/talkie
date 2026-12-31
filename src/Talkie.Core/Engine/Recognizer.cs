@@ -7,7 +7,7 @@ namespace Talkie.Engine;
 /// Holds a model of its own for every group of languages: a small live one for Turkish, one for Russian and English, a
 /// strong one for all European languages, and one each for Chinese, Japanese and Korean. Only those expected are loaded.
 /// </summary>
-sealed class Recognizer : IDisposable
+sealed class Recognizer : IDisposable, IListeners
 {
     /// <summary>Folders below "models".</summary>
     public const string Turkish = "asr-tr", Pair = "asr-ru-en", Europe = "asr-eu", Chinese = "asr-zh", Japanese = "asr-ja", Korean = "asr-ko", Check = "asr-tr-check", Card = "asr-big.gguf", Tongue = "language.gguf";
@@ -25,6 +25,7 @@ sealed class Recognizer : IDisposable
     public double Load { get; }
 
     public SecondHearing Second { get; }
+    ISecondListener IListeners.Second => Second;
 
     /// <summary>The model that hears a language when these are expected.</summary>
     public static string Home(string language, IEnumerable<string> expected, bool strong) => language switch
@@ -138,10 +139,11 @@ sealed class Recognizer : IDisposable
 
     /// <param name="language">Null = find out.</param>
     /// <param name="usual">What this speaker spoke before.</param>
-    public ISpeechStream Open(string? language, string? usual = null)
+    /// <param name="known">More than a word or two says so.</param>
+    public ISpeechStream Open(string? language, string? usual = null, bool known = true)
     {
         if (language != null && _rivals.FirstOrDefault(r => r.Languages.Contains(language)) is { } only) return new Contest([only with { Languages = [language] }], null, _letters, language);
-        return new Contest(_rivals, _tongue, _letters, usual);
+        return new Contest(_rivals, _tongue, _letters, usual, known);
     }
 
     double Measure()

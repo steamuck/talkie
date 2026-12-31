@@ -8,7 +8,8 @@ namespace Talkie.Discord;
 /// <param name="Shown">Its window is on screen, at least partly.</param>
 /// <param name="People">Everybody in the call but the user. Null when the list is not on screen right now.</param>
 /// <param name="Live">Discord is keeping the speaking signs up to date.</param>
-public sealed record CallView(int ProcessId, bool Readable, string? Room, bool Muted, IReadOnlyList<(string Name, bool Speaking)>? People, bool Live, bool Shown = false);
+/// <param name="Fresh">Even if it is not, they were just brought up to date, so that they are true at this moment.</param>
+public sealed record CallView(int ProcessId, bool Readable, string? Room, bool Muted, IReadOnlyList<(string Name, bool Speaking)>? People, bool Live, bool Shown = false, bool Fresh = false);
 
 /// <summary>Reads from the user's open Discord window which call they are in, who else is there and who is speaking.</summary>
 public sealed unsafe partial class DiscordWindow : IDisposable
@@ -35,10 +36,10 @@ public sealed unsafe partial class DiscordWindow : IDisposable
     nint _hwnd, _unread;
     int _process;
     UiReader.Handle? _window, _panel, _row;
-    long _nextPanel, _nextList, _tick, _coveredSince, _nextGlance;
-    int _ticksSince;
+    long _nextPanel, _nextList, _alive, _nextGlance;
+    readonly Pulse _pulse = new();
     bool _onScreen;
-    string _clock = "", _me = "";
+    string _clock = "", _me = "", _signs = "";
     string? _room;
     bool _muted;
     IReadOnlyList<(string, bool)>? _tiles;
@@ -151,14 +152,17 @@ public sealed unsafe partial class DiscordWindow : IDisposable
         foreach (var p in row.All().Where(n => n.Is(_marks.Person)))
             if (p.Find(_marks.PersonName) is { } name && name.Words is { Length: > 0 } text && text != _me && !people.Exists(x => x.Item1 == text)) people.Add((text, name.Is(_marks.Speaking)));
 
-        // The call's clock proves that the page is alive.
+        // The call's clock proves that the page is alive. It stands still at times, and then the signs prove it.
         var clock = string.Concat(row.All().Where(n => n.Role == "timer").Select(n => n.Words));
-        if (clock != _clock) (_clock, _tick, _ticksSince) = (clock, now, _ticksSince + 1);
+        var signs = string.Join('\n', people.Where(p => p.Item2).Select(p => p.Item1));
+        var (changed, fresh) = (signs != _signs, signs != _signs || clock != _clock);
+        (_clock, _signs) = (clock, signs);
+        if (fresh) _alive = now;
         if (now >= _nextGlance) (_onScreen, _nextGlance) = (OnScreen(_hwnd), now + 200);
-        if (_onScreen) (_coveredSince, _ticksSince) = (0, 0);
-        else if (_coveredSince == 0) (_coveredSince, _ticksSince) = (now, 0);
-        var live = _coveredSince == 0 ? clock.Length == 0 || now - _tick < 2600 : _ticksSince >= 3 && now - _tick < 2600;
-        return new(_process, true, _room, _muted, people, live);
+        // Behind another window the page may be as alive as ever. When it is minimised or in the tray, it never is.
+        if (_onScreen || IsIconic(_hwnd) != 0 || IsWindowVisible(_hwnd) == 0) _pulse.Reset(); else if (fresh) _pulse.Beat(now, changed);
+        var live = _onScreen ? clock.Length == 0 || now - _alive < 2600 : _pulse.Quick && now - _alive < 2600;
+        return new(_process, true, _room, _muted, people, live, false, fresh);
     }
 
     void ReadPanel(UiNode panel)
@@ -186,7 +190,7 @@ public sealed unsafe partial class DiscordWindow : IDisposable
             if (row.All().Any(n => n.Role == "timer") || row.All().Any(n => n.Is(_marks.PersonName) && n.Words == _me)) mine = at;
             else at.Dispose();
         }
-        if (mine != null) { (_row, _tiles, _clock, _tick) = (mine, null, "", Environment.TickCount64); return; }
+        if (mine != null) { (_row, _tiles, _clock, _signs, _alive) = (mine, null, "", "", Environment.TickCount64); return; }
 
         // Private and group calls have no list; their pictures carry the names.
         if (_ui.Find(_window!, _marks.Call) is not { } call) return;

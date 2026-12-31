@@ -6,6 +6,7 @@ using Talkie.Audio;
 using Talkie.Discord;
 using Talkie.Engine;
 using Talkie.Ipc;
+using Talkie.Voices;
 
 namespace Talkie.Model;
 
@@ -17,12 +18,14 @@ public enum RunState { Stopped, Starting, Running, Failed }
 /// </summary>
 public sealed partial class Session : Observable, IDisposable
 {
-    const int MicTrack = 2, FirstSlotTrack = 10, FirstTrack = 100, MaxLines = 400;
+    const int MicTrack = 2, FirstLine = 10, FirstTrack = 100, MaxLines = 400;
 
     readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     readonly Dictionary<int, Person> _byTrack = [];
     readonly Dictionary<long, LineView> _byId = [];
     readonly DispatcherTimer _tick;
+    /// <summary>Takes people who talk at once apart, for every source.</summary>
+    readonly Apart _apart = new(Path.Combine(Paths.Root, "assets"));
     EngineClient? _engine;
     CancellationTokenSource? _demo;
     int _nextTrack = FirstTrack, _crashes;
@@ -66,6 +69,9 @@ public sealed partial class Session : Observable, IDisposable
     {
         Settings = settings;
         _tick = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Tick(), _ui);
+        // Loaded here, so that the window does not wait for it.
+        _apart.Changed += () => { if (_apart.Ready) _ = _prints?.Value; _ui.BeginInvoke(() => { Split(); Raise(nameof(Separating)); }); };
+        _apart.Failed += what => _ui.BeginInvoke(() => Notice = new("trouble." + Trouble.Worker, what));
     }
 
     // ---- start and stop ------------------------------------------------------------------------------------------
@@ -78,10 +84,14 @@ public sealed partial class Session : Observable, IDisposable
         if (demoFolder == null && Settings is { HearDiscord: true, DiscordByApp: true, DiscordApp: null } && TestDiscord == null) { Notice = new("notice.noapp"); return; }
         State = RunState.Starting;
         StartEngine();
-        if (demoFolder != null) { StartDemo(demoFolder); return; }
-        if (Settings.HearDiscord) StartDiscord();
-        if (Settings.HearDesktop) StartDesktop();
-        RestartMic();
+        if (demoFolder != null) StartDemo(demoFolder);
+        else
+        {
+            if (Settings.HearDiscord) StartDiscord();
+            if (Settings.HearDesktop) StartDesktop();
+            RestartMic();
+        }
+        Separate();
     }
 
     public void Stop()
@@ -92,15 +102,40 @@ public sealed partial class Session : Observable, IDisposable
 
     public void Restart() { if (!IsActive) return; Stop(); Start(); }
 
+    /// <summary>Decides how much of the computer may be spent on taking voices apart.</summary>
+    void Separate()
+    {
+        _splitting = IsActive && Settings.Apart != Extra.Off && (_demo != null || Settings.HearDiscord || Settings.HearDesktop && Settings.SplitPrograms);
+        if (_splitting) _prints ??= new(() => new VoicePrints(Path.Combine(Paths.Root, "assets", "voiceprint.onnx")));
+        _apart.Use(_splitting ? Hardware.Separation(Settings.Level, Settings.Apart == Extra.On) : null);
+
+        Split();
+        Raise(nameof(Separating));
+    }
+
+    /// <summary>How many times faster than people talk this computer takes voices apart. Zero = too slow, null = nobody knows yet.</summary>
+    public double? Separating => _apart.Ready ? Math.Max(1, _apart.Speed) : _splitting && _apart.TooSlow ? 0 : null;
+
+    /// <summary>After a choice about several people talking at once.</summary>
+    public void ApartChanged()
+    {
+        Settings.Save();
+        Separate();
+    }
+
     void Clear()
     {
         StopSources();
         StopEngine();
+        _splitting = false;
+        _apart.Use(null);
+        Unmix();
         People.Clear();
         _byTrack.Clear();
         _byUser.Clear();
-        _slots.Clear();
+        _speaking.Clear();
         _voiceTracks = [];
+        _programSounds = [];
         foreach (var p in Programs) p.Speaking = false;
         (Phase, Room, Load, Report) = (DiscordPhase.Offline, "", null, null);
     }
@@ -152,6 +187,7 @@ public sealed partial class Session : Observable, IDisposable
             case Origin.Desktop: if (on) StartDesktop(); else StopDesktop(); break;
             default: RestartMic(); break;
         }
+        Separate();
         // The language of the user's own words may be new to the engine.
         if (Settings.Spoken.Except(known).Any() || origin == Origin.Me && Settings.Route == OutgoingRoute.Cable) EngineChanged();
         Tick();
@@ -180,11 +216,13 @@ public sealed partial class Session : Observable, IDisposable
         Status = new("status.starting");
         var engine = new EngineClient(Environment.ProcessPath!, EngineSettings());
         _engine = engine;
-        (_cpuMark, _cpuAt) = (TimeSpan.Zero, Environment.TickCount64);
+        (_cpuMark, _cpuAt) = (Environment.CpuUsage.TotalTime, Environment.TickCount64);
         engine.Received += m => _ui.BeginInvoke(DispatcherPriority.Normal, () => { if (_engine == engine) OnMessage(m); });
         engine.Speech += (track, rate, pcm) => _ui.BeginInvoke(() => { if (_engine == engine) OnSpeech(track, rate, pcm); });
         engine.Died += () => _ui.BeginInvoke(() => { if (_engine == engine) OnEngineDied(); });
-        foreach (var p in _byTrack.Values) OpenTrack(p);
+        _speaking.Clear();
+        ShowSpeaking();
+        OpenTracks();
     }
 
     void StopEngine()
@@ -214,6 +252,7 @@ public sealed partial class Session : Observable, IDisposable
         // Without its models the engine cannot start; the window fetches them first.
         Changed?.Invoke();
         ReloadEngine();
+        Separate();
         Refresh();
         Raise(nameof(Settings));
     }
@@ -244,7 +283,7 @@ public sealed partial class Session : Observable, IDisposable
                 break;
             case Fault f when f.Fatal: Fail(Explain(f)); break;
             case Fault f: Notice = Explain(f); break;
-            case Speaking s when _byTrack.TryGetValue(s.Track, out var p): if (_slots.GetValueOrDefault(s.Track)?.Who is { } who) who.Speaking = s.Active; else p.Speaking = s.Active; break;
+            case Speaking s: Speaks(s.Track, s.Active); break;
             case CaptionMessage c: OnCaption(c.Caption); break;
             case Withdrawn w: Remove(w.Id); break;
             case Stats s: OnStats(s.Value); break;
@@ -256,11 +295,12 @@ public sealed partial class Session : Observable, IDisposable
     void OnStats(EngineStats s)
     {
         if (_engine is not { } e) return;
-        var cpu = e.ProcessorTime;
+        // Voices are taken apart on this side.
+        var cpu = e.ProcessorTime + Environment.CpuUsage.TotalTime;
         var now = Environment.TickCount64;
         var percent = (cpu - _cpuMark).TotalMilliseconds / Math.Max(1, now - _cpuAt) / Environment.ProcessorCount * 100;
         (_cpuMark, _cpuAt) = (cpu, now);
-        Load = (Math.Clamp(percent, 0, 100), e.WorkingSet / 1073741824.0);
+        Load = (Math.Clamp(percent, 0, 100), (e.WorkingSet + Environment.WorkingSet) / 1073741824.0);
         if (s.BacklogMs > 2500) Notice = new("notice.behind");
         else if (Notice?.Key == "notice.behind") Notice = null;
     }
@@ -269,18 +309,20 @@ public sealed partial class Session : Observable, IDisposable
 
     void OnCaption(Caption c)
     {
-        if (!_byTrack.TryGetValue(c.Track, out var person)) return;
-        var slot = _slots.GetValueOrDefault(c.Track);
-        person = slot?.Who ?? person;
-        if (person.Muted) return;
-        if (c.Language != null) person.Heard = c.Language;
         if (!_byId.TryGetValue(c.Id, out var line))
         {
-            _byId[c.Id] = line = new LineView(person, c.Id);
+            var mix = MixOf(c.Track);
+            var turn = mix?.At(c.Track);
+            var who = mix != null ? turn?.Who ?? mix.Nobody : _mixes.Find(m => m.Program?.Track == c.Track)?.Alone ?? _byTrack.GetValueOrDefault(c.Track);
+            if (who == null || who.Muted) return;
+            _byId[c.Id] = line = new LineView(who, c.Id) { Turn = turn };
             Lines.Add(line);
-            slot?.Lines.Add(line);
+            turn?.Lines.Add(line);
             if (Lines.Count > MaxLines) { _byId.Remove(Lines[0].Id); Lines.RemoveAt(0); }
         }
+        var person = line.Person;
+        if (person.Muted) return;
+        if (c.Language != null) (VoicesOf(person)?.Program ?? person).Heard = person.Heard = c.Language;
         line.Apply(c);
         _saidAt = Environment.TickCount64;
         Said?.Invoke(line);
@@ -293,6 +335,7 @@ public sealed partial class Session : Observable, IDisposable
     {
         if (!_byId.Remove(id, out var line)) return;
         Lines.Remove(line);
+        line.Turn?.Lines.Remove(line);
         Unsaid?.Invoke(line);
     }
 
@@ -311,14 +354,14 @@ public sealed partial class Session : Observable, IDisposable
         MineHint = DescribeMine();
         DesktopLevel = _desktop?.TakeLevel() ?? 0;
         MineLevel = _mic?.TakeLevel() ?? 0;
-        if (_reload && _saidAt < Environment.TickCount64 - 4000 && !_byTrack.Values.Any(p => p.Speaking)) ReloadEngine();
+        if (_reload && _saidAt < Environment.TickCount64 - 4000 && _speaking.Count == 0) ReloadEngine();
         if (++_beats % 10 == 0 && Watched && Settings.HearDesktop) LookAround();
     }
 
     /// <summary>After the language or the colours of the window changed.</summary>
     public void Repaint()
     {
-        foreach (var p in People.Concat(Programs).Concat(_slots.Values.Select(s => s.Nobody)).Concat(Lines.Select(l => l.Person)).ToHashSet()) p.Repaint();
+        foreach (var p in Everybody().Concat(Lines.Select(l => l.Person)).ToHashSet()) p.Repaint();
         if (Me != null) Me.Name = MyName;
         Raise(null);
     }
@@ -351,7 +394,8 @@ public sealed partial class Session : Observable, IDisposable
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     for (var i = 44; i < bytes.Length; i += 640)
                     {
-                        _engine?.SendAudio(person.Track, MemoryMarshal.Cast<byte, short>(bytes.AsSpan(i, Math.Min(640, bytes.Length - i) & ~1)));
+                        var pcm = MemoryMarshal.Cast<byte, short>(bytes.AsSpan(i, Math.Min(640, bytes.Length - i) & ~1));
+                        if (program) _programSounds.GetValueOrDefault(name)?.Invoke(pcm); else _engine?.SendAudio(person.Track, pcm);
                         var wait = (i - 44 + 640) / 32.0 - clock.Elapsed.TotalMilliseconds;
                         if (wait > 1) await Task.Delay((int)wait, stop);
                     }
@@ -365,6 +409,7 @@ public sealed partial class Session : Observable, IDisposable
     {
         _tick.Stop();
         StopSources();
+        _apart.Dispose();
         _engine?.Dispose();
         _engine = null;
         _leaving.Wait(1500);

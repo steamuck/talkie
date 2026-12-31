@@ -47,8 +47,10 @@ public static class EngineHost
                     catch (EngineException e) { Send(new Fault(e.Trouble, e.Detail, true)); }
                     catch (Exception e) { Send(new Fault(Trouble.Worker, e.Message, true)); }
                     break;
-                case Open o: engine?.OpenTrack(o.Track, o.Settings); break;
+                case Open o: engine?.OpenTrack(o.Track, o.Settings, o.Anew); break;
                 case Close c: engine?.CloseTrack(c.Track); break;
+                case Hold h: engine?.HoldTrack(h.Track, h.On); break;
+                case TakeBack b: engine?.TakeBack(b.Track, b.Samples); break;
                 case Say s: engine?.Say(s.Track, s.Text, s.Language, s.Voice); break;
             }
         }, (track, _, pcm) => engine?.Push(track, Pcm.ToFloat(pcm)));

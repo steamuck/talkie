@@ -39,17 +39,23 @@ public sealed class Person(int track, string key, string name, string? picture, 
     bool _speaking, _muted, _playing;
     string? _language, _heard;
     string _name = name;
+    int _number;
     string[] _into = [];
     readonly Dictionary<string, double> _spoken = [];
 
     public int Track => track;
     public string Key => key;
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(Initial)); } }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(Initial)); Raise(nameof(Label)); } } }
+    /// <summary>Which of the voices in a program this is. Zero as long as there is only one.</summary>
+    public int Number { get => _number; set { if (Set(ref _number, value)) Raise(nameof(Label)); } }
+    /// <summary>The name beside what was said.</summary>
+    public string Label => _number == 0 ? _name : $"{_name} · {_number}";
     public string? Picture => picture;
     /// <summary>The sign of a program.</summary>
     public ImageSource? Icon { get; init; }
     public Origin Origin => origin;
     public bool IsMe => origin == Origin.Me;
+    public Tint Shade => tint;
     /// <summary>Colour on the dark subtitles.</summary>
     public Brush Bright => tint.Bright;
     /// <summary>Colour in the window.</summary>
@@ -93,10 +99,21 @@ public sealed class LineView(Person person, long id) : Observable
     /// <summary>Changes when a voice without a name is recognised.</summary>
     public Person Person { get => person; set { person = value; Raise(nameof(Person)); } }
     public long Id => id;
+    /// <summary>To what it belongs if the voice had to be recognised. Null where the name came with the words.</summary>
+    public Turn? Turn { get; init; }
+    /// <summary>The user said whose words these are.</summary>
+    public bool Sure { get; set; }
     public DateTime Time { get; } = DateTime.Now;
     public string TimeText => Time.ToString("HH:mm");
     /// <summary>When its last word was said.</summary>
     public DateTime Ended { get; private set; } = DateTime.Now;
+    readonly long _began = Environment.TickCount64;
+    long _until = Environment.TickCount64;
+    /// <summary>
+    /// When it was said, more or less, on the clock of the computer (<see cref="Environment.TickCount64"/>): the first
+    /// words are written down about that much later, and the last ones, too.
+    /// </summary>
+    public (long From, long Until) Said => (_began - 800, Math.Max(_began - 400, _until - 600));
     public long TouchedAt { get; private set; } = Environment.TickCount64;
 
     public string Source { get => _source; private set => Set(ref _source, value); }
@@ -115,6 +132,7 @@ public sealed class LineView(Person person, long id) : Observable
     /// <summary>It has left the screen. A late correction does not bring it back.</summary>
     public bool Past { get; set; }
     public string LanguageTag { get => _tag; private set => Set(ref _tag, value); }
+    public string? Language { get; private set; }
     public CaptionStage Stage { get => _stage; private set { if (Set(ref _stage, value)) Raise(nameof(IsLive)); } }
     public bool IsLive => Stage == CaptionStage.Live;
     /// <summary>False when the speaker already used the reader's language, so nothing is printed twice.</summary>
@@ -123,7 +141,7 @@ public sealed class LineView(Person person, long id) : Observable
     public void Apply(Caption c)
     {
         TouchedAt = Environment.TickCount64;
-        if (c.Stage != CaptionStage.Polished) Ended = DateTime.Now;
+        if (c.Stage != CaptionStage.Polished) (Ended, _until) = (DateTime.Now, TouchedAt);
         // Until the first translation arrives the spoken words themselves show that somebody is being heard.
         var waiting = c.Translation.Length == 0;
         Solid = waiting ? "" : c.Translation[..Math.Min(c.Stable, c.Translation.Length)];
@@ -131,7 +149,7 @@ public sealed class LineView(Person person, long id) : Observable
         More = waiting ? "" : c.More;
         Source = c.Source;
         HasSource = !waiting && c.Translation != c.Source;
-        LanguageTag = c.Language?.ToUpperInvariant() ?? "";
+        LanguageTag = (Language = c.Language)?.ToUpperInvariant() ?? "";
         Stage = c.Stage;
     }
 

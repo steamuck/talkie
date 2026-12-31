@@ -26,9 +26,14 @@ Talkie modelleri kendi içinde dağıtmaz. Seçtiğin dillere gerekenleri, ilk a
 | Gemma 4 E2B, unsloth dönüşümü | Biten cümleyi iyileştirme | Apache 2.0 |
 | Supertonic 3 | Sesli okuma | MIT, metni `models/tts/LICENSE` |
 | Silero VAD (`assets/vad.onnx`) | Konuşma var mı | MIT |
-| 3D-Speaker CAM++ (`assets/voiceprint.onnx`) | Kimin konuştuğu | Apache 2.0 |
+| [3D-Speaker](https://github.com/modelscope/3D-Speaker) CAM++ (`assets/voiceprint.onnx`) | Kimin konuştuğu | Apache 2.0, `native/licenses/3d-speaker`. Talkie için değiştirildi: kısa ve başka seslerin arasından ayrılmış sözlerle eğitimi sürdürüldü¹ |
+| `assets/apart.bin` | Aynı anda konuşanları ayırır | Talkie'nin kendi modeli. [TIGER](https://github.com/JusperLee/TIGER)'ın küçük sürümünden (Apache 2.0, `native/licenses/tiger`) geliştirildi¹ |
+| `assets/voices.bin` | Aynı anda kaç kişinin konuştuğu | Talkie'nin kendi modeli¹ |
+| `assets/likeness.bin` | İki sesin aynı kişiye ait olma olasılığı | Talkie'nin kendi modeli, CAM++ ses izleri üzerine¹ |
 | `assets/languages.bin` | Yazının dili | Talkie'nin kendi modeli. [Tatoeba](https://tatoeba.org) cümlelerinden öğrenildi (CC BY 2.0) |
 | `assets/words.bin`, `assets/known.bin` | Her dilin kullandığı kelime parçaları ve gerçek kelimeler | Talkie'nin kendi listeleri. [Tatoeba](https://tatoeba.org) (CC BY 2.0) ve [Common Voice](https://github.com/common-voice/common-voice) (CC0) cümlelerinde sayıldı |
+
+¹ [Common Voice](https://commonvoice.mozilla.org) (CC0) ve [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (CC BY 4.0) konuşmaları, [MUSAN](https://www.openslr.org/17/) (CC BY 4.0) müzik ve gürültüleriyle eğitildi. Kayıtların kendisi Talkie'nin içinde yoktur.
 
 ## Programlar, yazı tipi ve çizimler
 

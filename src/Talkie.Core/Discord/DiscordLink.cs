@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Talkie.Audio;
+using Talkie.Voices;
 using static Talkie.Discord.DiscordPipe;
 
 namespace Talkie.Discord;
@@ -18,27 +19,26 @@ public sealed record DiscordPass(string ClientId, string Access, string? Refresh
 /// </summary>
 public sealed class DiscordLink : IDiscordSource
 {
-
     /// <summary>Has to be registered in the developer portal word for word, although nothing ever listens there.</summary>
     public const string Redirect = "http://127.0.0.1";
-    static readonly string[] Scopes = ["rpc", "identify", "rpc.voice.read", "rpc.voice.write"];
+    static readonly string[] Scopes = ["rpc", "identify", "rpc.voice.read"];
     static readonly string[] CallEvents = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     readonly string _client, _api;
     readonly int? _onlyPipe;
-    readonly bool _spread;
     readonly CancellationTokenSource _stop = new();
     readonly SemaphoreSlim _switching = new(1);
-    readonly Dictionary<ulong, (Member Member, int Place, double Left, double Right)> _members = [];
-    readonly VoiceSplitter _splitter;
+    readonly HashSet<ulong> _members = [];
+    readonly VoicePrints _prints;
+    readonly VoiceRouter _router;
+    readonly Feed _sound;
     DiscordPass? _pass;
     DiscordPipe? _pipe;
     AudioCapture? _capture;
     Task? _loop;
     string? _channel;
     ulong _me;
-    bool _panRefused;
 
     public event Action<DiscordPhase, Phrase>? PhaseChanged;
     /// <summary>Name of the call, null after leaving it.</summary>
@@ -52,47 +52,31 @@ public sealed class DiscordLink : IDiscordSource
     /// <summary>New permission to store; null when the stored one is no longer valid.</summary>
     public event Action<DiscordPass?>? PassChanged;
 
-    /// <summary>False when voices cannot be told apart while several people speak at once.</summary>
-    public bool Separates => !_panRefused && _splitter.Separates;
-    public Phrase? Advice => _spread && !Separates ? new("discord.middle") : null;
+    public Phrase? Advice => null;
     /// <summary>Names are always known here.</summary>
     public event Action<ulong, ulong>? Recognised { add { } remove { } }
     public event Action<ulong, ulong>? Named { add { } remove { } }
+    public event Action<ulong, bool>? Waiting;
+    public event Action<ulong, int>? TakenBack;
 
-    /// <param name="spread">Gives everybody a place between left and right, which is what makes simultaneous voices separable.</param>
     /// <param name="testPipe">Connects to this pipe number only, with <paramref name="api"/> in place of Discord's web address.</param>
-    public DiscordLink(string clientId, DiscordPass? pass, bool spread, int? testPipe = null, string api = "https://discord.com")
+    public DiscordLink(string clientId, DiscordPass? pass, string assets, Apart? apart = null, int? testPipe = null, string api = "https://discord.com")
     {
-        (_client, _spread, _onlyPipe, _api) = (clientId.Trim(), spread, testPipe, api);
+        (_client, _onlyPipe, _api) = (clientId.Trim(), testPipe, api);
         _pass = pass?.ClientId == _client ? pass : null;
-        _splitter = new VoiceSplitter((user, pcm) => VoiceReceived?.Invoke(user, pcm));
+        _prints = new VoicePrints(Path.Combine(assets, "voiceprint.onnx"));
+        _router = new VoiceRouter(_prints, apart) { Live = true };
+        _sound = new(_router);
+        _router.VoiceReceived += (user, pcm) => VoiceReceived?.Invoke(user, pcm);
+        _router.Waiting += (user, on) => Waiting?.Invoke(user, on);
+        _router.TakenBack += (user, samples) => TakenBack?.Invoke(user, samples);
     }
 
     public static bool IsClientId(string text) => text.Trim() is { Length: >= 17 and <= 20 } t && t.All(char.IsAsciiDigit);
 
-    /// <summary>
-    /// Loudness left and right for the n-th person. The first one stays in the middle, so a call between two sounds as
-    /// always; the quieter side never drops by more than 7 dB.
-    /// </summary>
-    public static (double Left, double Right) Pan(int place)
-    {
-        var x = 0.0;
-        if (place > 0)
-        {
-            // 1, -1, 1/2, -1/2, 3/4, -3/4, 1/4, -1/4, ... : newcomers never move anybody else.
-            var pair = (place - 1) / 2;
-            var level = pair == 0 ? 0 : (int)Math.Log2(pair) + 1;
-            x = pair == 0 ? 1 : 1 - (2 * (pair - (1 << level - 1)) + 1) / (double)(1 << level);
-            if (place % 2 == 0) x = -x;
-        }
-        const double edge = .45;
-        var angle = Math.PI / 4 + x * (Math.PI / 4 - Math.Atan(edge));
-        double left = Math.Cos(angle), right = Math.Sin(angle), loud = Math.Max(left, right);
-        return (left / loud, right / loud);
-    }
-
-    /// <param name="after">An earlier connection that still has to let go of Discord's voice settings.</param>
     public void Start(Task? after = null) => _loop ??= Task.Run(async () => { if (after != null) await after; await Run(); });
+    public void Identify(ulong stranger, ulong user) { }
+    public void Correct(ulong from, ulong to, long since, long until) { lock (_router) _router.Correct(from, to, since, until); }
 
     void Phase(DiscordPhase phase, string key, params object?[] values) => PhaseChanged?.Invoke(phase, new(key, values));
 
@@ -107,7 +91,7 @@ public sealed class DiscordLink : IDiscordSource
                 if (pipe == null) Phase(DiscordPhase.NoDiscord, "discord.closed");
                 else
                 {
-                    if (!await SignIn(pipe)) { await Leave(); return; }
+                    if (!await SignIn(pipe)) { Leave(); return; }
                     pipe.Event += OnEvent;
                     await pipe.Call("SUBSCRIBE", null, _stop.Token, "VOICE_CHANNEL_SELECT");
                     await Switch();
@@ -117,7 +101,7 @@ public sealed class DiscordLink : IDiscordSource
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
             catch (DiscordException e) when (e.Code == 4000) { Phase(DiscordPhase.BadApp, "discord.badapp"); return; }
             catch (Exception e) when (e is IOException or TimeoutException or DiscordException or ObjectDisposedException or JsonException) { Phase(DiscordPhase.Connecting, "discord.lost"); }
-            await Leave();
+            Leave();
             try { await Task.Delay(3000, _stop.Token); } catch (OperationCanceledException) { }
         }
     }
@@ -207,7 +191,7 @@ public sealed class DiscordLink : IDiscordSource
             case "VOICE_STATE_UPDATE": Join(data); break;
             case "VOICE_STATE_DELETE": if (data.TryGetProperty("user", out var gone)) Forget(Id(gone, "id")); break;
             case "SPEAKING_START" or "SPEAKING_STOP":
-                _splitter.Speaking(Id(data, "user_id"), name == "SPEAKING_START");
+                lock (_router) _router.Speaking(Id(data, "user_id"), name == "SPEAKING_START");
                 break;
         }
     }
@@ -276,46 +260,24 @@ public sealed class DiscordLink : IDiscordSource
             if (NameOf(state, user) is { } mine) SelfNamed?.Invoke(mine);
             return;
         }
-        Member member;
-        (double Left, double Right) pan;
-        lock (_members)
-        {
-            if (_members.ContainsKey(id)) return;
-            var name = NameOf(state, user) ?? Texts.T("discord.user", id % 10000);
-            var picture = Text(user, "avatar") is { Length: > 0 } hash ? $"https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=64" : null;
-            member = new Member(id, name, picture, user.TryGetProperty("bot", out var bot) && bot.ValueKind == JsonValueKind.True);
-            var place = 0;
-            while (_members.Values.Any(m => m.Place == place)) place++;
-            pan = _spread ? Pan(place) : (1, 1);
-            var (left, right) = state.TryGetProperty("pan", out var p) ? (Amount(p, "left"), Amount(p, "right")) : (1, 1);
-            _members[id] = (member, place, left, right);
-        }
-        _splitter.Place(id, pan.Left, pan.Right);
-        if (_spread) _ = SetPan(id, pan.Left, pan.Right);
-        MemberJoined?.Invoke(member);
-
-        static double Amount(JsonElement p, string side) => p.TryGetProperty(side, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 1;
-    }
-
-    async Task SetPan(ulong user, double left, double right)
-    {
-        try { await _pipe!.Call("SET_USER_VOICE_SETTINGS", new JsonObject { ["user_id"] = user.ToString(), ["pan"] = new JsonObject { ["left"] = Math.Round(left, 4), ["right"] = Math.Round(right, 4) } }, _stop.Token); }
-        // Another program may hold Discord's voice settings. Voices then stay in the middle and are told apart one at a time.
-        catch (DiscordException) { _panRefused = true; _splitter.Place(user, 1, 1); }
-        catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException or ObjectDisposedException or NullReferenceException) { }
+        lock (_members) if (!_members.Add(id)) return;
+        var name = NameOf(state, user) ?? Texts.T("discord.user", id % 10000);
+        var picture = Text(user, "avatar") is { Length: > 0 } hash ? $"https://cdn.discordapp.com/avatars/{id}/{hash}.png?size=64" : null;
+        lock (_router) _router.Place(id);
+        MemberJoined?.Invoke(new Member(id, name, picture, user.TryGetProperty("bot", out var bot) && bot.ValueKind == JsonValueKind.True));
     }
 
     void Forget(ulong id)
     {
         lock (_members) if (!_members.Remove(id)) return;
-        _splitter.Remove(id);
+        lock (_router) _router.Remove(id);
         MemberLeft?.Invoke(id);
     }
 
     void StartCapture(int discord)
     {
         // The very Discord we talk to, so that a second one (Canary, PTB) cannot be mistaken for it.
-        _capture = new AudioCapture(AudioCapture.Kind.App, null, _splitter.Push, stereo: true, ProcessTree.Root(discord, ProcessTree.Snapshot()));
+        _capture = new AudioCapture(AudioCapture.Kind.App, null, _sound.Push, process: ProcessTree.Root(discord, ProcessTree.Snapshot()));
         _capture.StatusChanged += s => { if (s != null) PhaseChanged?.Invoke(DiscordPhase.InCall, s); };
     }
 
@@ -323,21 +285,15 @@ public sealed class DiscordLink : IDiscordSource
     {
         if (_capture is { } c) { _capture = null; c.Dispose(); }
         ulong[] all;
-        lock (_members) all = [.. _members.Keys];
+        lock (_members) all = [.. _members];
         foreach (var id in all) Forget(id);
+        lock (_router) _router.Clear();
         if (_channel != null) RoomChanged?.Invoke(null);
         _channel = null;
-        _panRefused = false;
     }
 
-    async Task Leave()
+    void Leave()
     {
-        // Discord resets these by itself when the connection ends; doing it as well also covers a Discord that does not.
-        List<(ulong Id, double Left, double Right)> moved;
-        lock (_members) moved = _spread ? [.. _members.Select(m => (m.Key, m.Value.Left, m.Value.Right))] : [];
-        if (_pipe is { Closed.IsCompleted: false } pipe)
-            try { await Task.WhenAll(moved.Select(m => pipe.Call("SET_USER_VOICE_SETTINGS", new JsonObject { ["user_id"] = m.Id.ToString(), ["pan"] = new JsonObject { ["left"] = m.Left, ["right"] = m.Right } }, CancellationToken.None, seconds: 2))); }
-            catch (Exception e) when (e is IOException or TimeoutException or DiscordException or ObjectDisposedException) { }
         EndCall();
         _pipe?.Dispose();
         _pipe = null;
@@ -346,6 +302,7 @@ public sealed class DiscordLink : IDiscordSource
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
-        if (_loop != null) try { await _loop.WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { }
+        try { await Task.WhenAll(_loop ?? Task.CompletedTask, _sound.DisposeAsync().AsTask()).WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { return; }
+        lock (_router) { _router.Close(); _prints.Dispose(); }
     }
 }

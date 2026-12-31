@@ -11,7 +11,7 @@ using Talkie.Models;
 
 namespace Talkie.Views;
 
-/// <summary>Every choice, in six sections. Each is saved and applied at once.</summary>
+/// <summary>Every choice, in seven sections. Each is saved and applied at once.</summary>
 public sealed class SettingsPage : UserControl
 {
     readonly Session _session;
@@ -23,7 +23,7 @@ public sealed class SettingsPage : UserControl
     static string _section = "languages";
 
     Settings S => _session.Settings;
-    (string Key, Action Fill)[] Sections => [("languages", Tongues), ("power", Power), ("mine", Mine), ("voices", Voices), ("discord", DiscordSection), ("general", General)];
+    (string Key, Action Fill)[] Sections => [("languages", Tongues), ("power", Power), ("people", Who), ("mine", Mine), ("voices", Voices), ("discord", DiscordSection), ("general", General)];
 
     public SettingsPage(Session session, Subtitles subtitles, Downloads downloads)
     {
@@ -58,7 +58,7 @@ public sealed class SettingsPage : UserControl
 
     void Fill()
     {
-        _progress = null;
+        (_progress, _separating) = (null, null);
         _body.Children.Clear();
         Add(Rows.Text(Look.Capitals(Texts.T("section." + _section)), "Headline", 0, 14));
         Sections.First(s => s.Key == _section).Fill();
@@ -118,7 +118,7 @@ public sealed class SettingsPage : UserControl
             string.Concat(new[] { (r.TurkishCheck, "model.check"), (r.Card, "model.card"), (r.Polish, "model.polish"), (r.Voice, "model.voice") }.Where(x => x.Item1).Select(x => "\n+ " + Texts.T(x.Item2))) + (r.Crowded ? "\n" + Texts.T("power.crowded") : "");
     }
 
-    void OnSession(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(Session.Report)) Report(); }
+    void OnSession(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName is nameof(Session.Report)) Report(); else if (e.PropertyName is nameof(Session.Separating)) Separating(); }
 
     ProgressBar? _progress;
 
@@ -153,6 +153,30 @@ public sealed class SettingsPage : UserControl
         if (_section != "power") return;
         if (e.PropertyName == nameof(Downloads.Share)) { if (_progress != null) _progress.Value = _downloads.Share; }
         else Again();
+    }
+
+    // ---- several people ------------------------------------------------------------------------------------------------
+
+    TextBlock? _separating;
+
+    void Who()
+    {
+        Add(Rows.Text(Texts.T("people.text"), "Body", 0, 8));
+        Row("people.apart", Rows.Choice(Extras, S.Apart.ToString(), v => { S.Apart = Enum.Parse<Extra>(v); _session.ApartChanged(); Again(); }));
+        if (S.Apart != Extra.Off)
+        {
+            Add(_separating = Rows.Text("", "Small", 0, 8));
+            Separating();
+            Row("people.programs", Rows.Toggle(S.SplitPrograms, v => { S.SplitPrograms = v; _session.ApartChanged(); }));
+        }
+        Add(Rows.Rule());
+        Add(Rows.Text(Texts.T("people.memory"), "Small", 4, 4));
+    }
+
+    void Separating()
+    {
+        if (_separating == null || _section != "people") return;
+        _separating.Text = _session.Separating switch { null => Texts.T("power.later"), 0 => Texts.T("people.slow"), { } speed => Texts.T("people.ready", speed.ToString("0.0", Texts.Culture)) };
     }
 
     // ---- the user's own voice ----------------------------------------------------------------------------------------
@@ -205,7 +229,6 @@ public sealed class SettingsPage : UserControl
             _session.Tell(null);
             S.Save();
         }));
-        Row("discord.spread", Rows.Toggle(S.SpreadVoices, v => { S.SpreadVoices = v; S.Save(); _session.Restart(); }));
     }
 
     // ---- the program itself ------------------------------------------------------------------------------------------

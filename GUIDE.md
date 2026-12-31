@@ -21,12 +21,23 @@ The left side of the Live page has three switches. Turn them on and off whenever
 | Source | What it translates |
 | --- | --- |
 | **Discord** | Everybody in your call, with their names |
-| **Desktop** | Games, videos and calls in other programs, each program separately |
+| **Desktop** | Games, videos and calls in other programs, each program and every voice in it separately |
 | **My words** | Your microphone, into the language of the others |
 
 With **Desktop** on, programs appear in the list as soon as they make a sound. **All programs** translates all of them, and a switch leaves single ones out. **Only chosen ones** translates only what you turn on. Music players start switched off. While the Discord source is on, Discord's sound is not translated a second time here.
 
 The list on the right can be filtered, and saved as text or as a subtitle file (SRT).
+
+## Everybody on their own line
+
+Discord and all other programs play every voice mixed. As soon as two people talk at once, Talkie takes the voices apart and writes everybody's words on a line of their own. People in Discord appear with their names. Voices in a video, a game or a meeting get a number and a colour, such as "Chrome · 1" and "Chrome · 2".
+
+- **While one person talks** nothing changes: the text is as fast as ever. Voices are only taken apart while they overlap, and those words appear about a second later.
+- **Talkie gets to know voices by listening.** The beginning is the hardest: a voice that was never heard alone is harder to separate and to recognise. Once a voice is known, earlier lines that went to the wrong person move to the right one by themselves.
+- **If words went to the wrong person,** right-click the message and choose the right one under **Who said this?** In programs, **Somebody else** stands for a voice that was not noticed yet. Talkie learns from it and recognises that voice better from then on.
+- **For a voice without a name, such as "Unknown 1",** click it in the list on the left (either button) and choose the person under **Who is this?** All lines of that voice, earlier ones too, become theirs.
+- **Settings > Speakers** turns the separation on and off, for everything or only for programs. With **Automatic**, Talkie leaves it out by itself if your computer cannot keep up. The same page shows how fast your computer separates voices.
+- Voices are kept in memory only and are gone when Talkie stops.
 
 ## Where the subtitles are
 
@@ -52,12 +63,12 @@ Settings > **Performance**. **The same model** translates on every level, so a l
 
 | Level | For whom | First words | Renewed | Processor | Memory |
 | --- | --- | --- | --- | --- | --- |
-| **Light** | Weak computers, demanding games | 1.1 s | every 0.6 s | 3-5 % | 2 GB |
-| **Balanced** | Most computers | 0.9 s | every 0.4 s | 3-8 % | 2 GB |
-| **High** | Processors with 6 cores or more | 0.8 s | every 0.3 s | 5-17 % | 2-4 GB |
-| **Maximum** | Strong computers, or while nothing else is running | 0.7 s | every 0.2 s | 6-27 % | 2-4 GB |
+| **Light** | Weak computers, demanding games | 1.1 s | every 0.6 s | 3-5 % | 2.5 GB |
+| **Balanced** | Most computers | 0.9 s | every 0.4 s | 3-8 % | 2.5 GB |
+| **High** | Processors with 6 cores or more | 0.8 s | every 0.3 s | 5-17 % | 2.5-4.5 GB |
+| **Maximum** | Strong computers, or while nothing else is running | 0.7 s | every 0.2 s | 6-27 % | 2.5-4.5 GB |
 
-*Measured on a Ryzen 5 5600X with 6 cores, with Turkish, Russian and English chosen. The processor column is the share of the whole processor while one person talks without a pause; three people talking at once need two to three times as much, silence needs nothing. First words: how long after somebody starts to speak they appear.*
+*Measured on a Ryzen 5 5600X with 6 cores, with Turkish, Russian and English chosen. The processor column is the share of the whole processor while one person talks without a pause; three people talking at once need two to three times as much, silence needs nothing. Taking voices apart costs up to 6 % more on Light and 17 % on Maximum, only while people talk at once. First words: how long after somebody starts to speak they appear.*
 
 - **Automatic** picks what suits your computer.
 - **Use the graphics card:** the card listens to finished sentences a second time. With **Automatic**, Talkie makes room by itself when your game needs the memory of the card and comes back when the game is over. With **On** and on **Maximum** it always stays.
@@ -73,12 +84,11 @@ Press **Start**, then join a voice channel or a call as usual. No account, no pe
 Talkie does not touch Discord. It reads who is in the call and who is speaking from the Discord window, the way Windows offers it to screen readers, and it takes the sound that Discord plays.
 
 - **While Discord is visible** (a corner is enough), its green rings tell who is speaking. Meanwhile Talkie learns everybody's voice.
-- **While Discord is hidden or minimised, or a game covers it,** the rings are missing and people are recognised by their voice. The text still flows at once, the name usually follows within half a second; until then the line shows "…".
-- **Somebody who has never spoken while Discord was visible** appears as "Unknown 1". They get their name as soon as they speak while Discord is visible, and their earlier lines are corrected. Or click them in the list and choose **This voice is …**.
+- **While Discord is hidden or minimised, or a game covers it,** the rings are missing or come only now and then, and people are mostly recognised by their voice. The text still flows at once, the name usually follows within half a second; until then the line shows "…".
+- **Somebody who has never spoken while Discord was visible** appears as "Unknown 1". They get their name as soon as they speak while Discord is visible, and their earlier lines are corrected. Or right-click them in the list and choose their name under **Who is this?**
 - **With two screens,** leaving Discord open on the second one gives the best result.
-- **People talking at the same time:** Discord plays all voices mixed. Overlapping words are given to whoever spoke first, and some may be lost.
-- **In group calls** Discord does not show who is speaking. The names are listed, but you have to match them with **This voice is …**. A private call of two needs none of this.
-- Learnt voices are kept in memory only and are gone when Talkie stops.
+- **People talking at the same time** are taken apart, see [Everybody on their own line](#everybody-on-their-own-line). It works best while Discord is visible and after everybody has spoken alone at least once.
+- **In group calls** Discord does not show who is speaking. The names are listed, but you have to match them with **Who is this?** A private call of two needs none of this.
 - Click a person to fix their language or to leave them out. A fixed language makes the first sentence faster.
 - The others cannot see Talkie unless you share your screen. Tell them that their words are written down: many countries require their consent.
 
@@ -92,7 +102,6 @@ Most people do not need this. Discord itself then reports who is speaking, whate
 4. In Talkie, turn on Settings > Discord > **Advanced connection** and paste the **Application ID** from the **General Information** tab.
 5. Press **Start** and allow it in the window that Discord opens.
 
-**Spread the voices left and right** asks Discord to place everybody in a slightly different direction. Not every version of Discord does this. If it does not, words of people talking at the same time may still mix. The directions are put back when Talkie closes.
 
 ## Your own words: the others read you in their language
 
@@ -140,6 +149,7 @@ For each language write how it is said and, after `=`, the plain wording in the 
 - **"Bring the Discord window to the front once":** Discord shows its content to other programs only after it has been visible once.
 - **"The Discord window could not be read":** close Discord's settings page. If this goes on, an update of Discord may have changed its inner names, which are listed in `assets/discord.json`. Until that is fixed, turn Discord off and Desktop on: the translation goes on, without names.
 - **Advanced connection, "Discord did not give permission":** the application belongs to another account than the one open in Discord.
+- **One person is written as two, or two as one:** right-click the message and choose the right one; one or two corrections are mostly enough. For videos with a single narrator you can turn off Settings > Speakers > **Separate the voices in programs, too**.
 - Settings are in `data/ayarlar.json`, errors in `data/error.log`.
 
 ---

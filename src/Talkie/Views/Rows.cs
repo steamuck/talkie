@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Shapes;
+using Talkie.Model;
 
 namespace Talkie.Views;
 
@@ -66,6 +67,20 @@ static class Rows
         t.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
         s.ValueChanged += (_, e) => { t.Text = show(e.NewValue); set(e.NewValue); };
         return Line(s, t);
+    }
+
+    /// <summary>What the next items of a menu are about.</summary>
+    public static MenuItem Title(string key) => new() { Header = new TextBlock { Text = Texts.T(key), FontSize = 12.5, FontWeight = FontWeights.SemiBold }, IsEnabled = false };
+
+    /// <summary>A person in a menu.</summary>
+    public static MenuItem Pick(Person p, bool on, Action act)
+    {
+        var name = new TextBlock { Text = p.Label, VerticalAlignment = VerticalAlignment.Center, Margin = new(9, 0, 0, 0), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Avatar { Person = p, Tint = p.Tint, Initial = p.Initial, Width = 28, Height = 28, Margin = new(-3, 0, 0, 0) }, name } };
+        var item = new MenuItem { Header = row, IsChecked = on };
+        AutomationProperties.SetName(item, p.Label);
+        item.Click += (_, _) => act();
+        return item;
     }
 
     public static StackPanel Line(params UIElement[] parts)

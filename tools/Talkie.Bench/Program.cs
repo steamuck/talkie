@@ -19,9 +19,10 @@ switch (args.FirstOrDefault())
     case "tts": Tts(); break;
     case "detect": Detect(); break;
     case "cast": Cast(); break;
-    case "split": Split(); break;
     case "echo": Talkie.Bench.Echo.Run(args[1], args[2], Arg); break;
     case "who": Who(); break;
+    case "alike": Talkie.Bench.Talk.Alike(root, args[1].Split(','), args.Contains("--behind") ? Arg("behind", "") : null, double.Parse(Arg("db", "10"))); break;
+    case "talk": using (var ears = new Recognizer(Settings())) { if (!args.Contains("--quick")) { ears.CallTurkish(Settings()); Thread.Sleep(4000); } Talkie.Bench.Talk.Run(root, args[1], ears, Arg("mode", "one"), args.Contains("--apart") ? Arg("apart", "") : null, args.Contains("--count") ? Arg("count", "") : null, int.Parse(Arg("threads", "3")), Arg("out", "talk.tsv"), args.Contains("--behind") ? Arg("behind", "") : null, double.Parse(Arg("db", "15")), args.Contains("--among") ? Arg("among", "").Split(',') : null); } break;
     case "window": Window(); break;
     case "call": Call(); break;
     case "turns": Turns(); break;
@@ -389,8 +390,8 @@ void Lag()
 // Plays a list of clips "name/file" with the given pause; signs are available for the first few only. Prints every decision.
 void Turns()
 {
-    var folder = args[1]; var told = int.Parse(Arg("told", "4")); var pause = int.Parse(Arg("pause", "400")); var list = args[2].Split(','); var names = Directory.GetDirectories(folder).Select(d => Path.GetFileName(d)).Order().ToArray(); var now = 0L; var target = 0UL; string Of(ulong u) => u == 0 ? "?" : Talkie.Discord.VoiceRouter.IsSlot(u) ? "line " + (u & 3) : u < 1000 ? "stranger " + u : names[u - 1000];
-    using var prints = new Talkie.Discord.VoicePrints(Path.Combine(root, "assets", "voiceprint.onnx")); var router = new Talkie.Discord.VoiceRouter(prints); for (var i = 0; i < names.Length; i++) router.Place((ulong)(1000 + i));
+    var folder = args[1]; var told = int.Parse(Arg("told", "4")); var pause = int.Parse(Arg("pause", "400")); var list = args[2].Split(','); var names = Directory.GetDirectories(folder).Select(d => Path.GetFileName(d)).Order().ToArray(); var now = 0L; var target = 0UL; string Of(ulong u) => u == 0 ? "?" : Talkie.Voices.VoiceRouter.IsSlot(u) ? "line " + (u & 3) : u < 1000 ? "stranger " + u : names[u - 1000];
+    using var prints = new Talkie.Voices.VoicePrints(Path.Combine(root, "assets", "voiceprint.onnx")); var router = new Talkie.Voices.VoiceRouter(prints); for (var i = 0; i < names.Length; i++) router.Place((ulong)(1000 + i));
     router.Named += (l, u) => Console.WriteLine($"{now * .02,7:0.00}   {Of(l)} belongs to {Of(u)}"); router.StrangerHeard += u => Console.WriteLine($"{now * .02,7:0.00}   new {Of(u)}"); router.Recognised += (a, b) => Console.WriteLine($"{now * .02,7:0.00}   {Of(a)} is {Of(b)}"); router.VoiceReceived += (u, b) => { if (u != target) Console.WriteLine($"{now * .02,7:0.00}   words to {Of(target = u)}"); };
     router.Live = true; for (var c = 0; c < list.Length; c++)
     {
@@ -403,11 +404,11 @@ void Turns()
 void Call()
 {
     var only = int.Parse(args[1]); var truthFile = args[2]; var seconds = int.Parse(Arg("seconds", "60")); var names = new Dictionary<ulong, string>(); var got = new List<(long T, ulong User)>(); var delay = new List<string>(); var sync = new object();
-    var self = Process.GetCurrentProcess(); var call = new Talkie.Discord.DiscordCall(Path.Combine(root, "assets"), only); var began = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); string At() => $"{(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - began) / 1000.0,6:0.0}";
+    var self = Process.GetCurrentProcess(); var call = new Talkie.Discord.DiscordCall(Path.Combine(root, "assets"), only: only); var began = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); string At() => $"{(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - began) / 1000.0,6:0.0}";
     call.PhaseChanged += (p, t) => Console.WriteLine($"{At()} {p}: {t}"); call.RoomChanged += r => Console.WriteLine($"{At()} room {r}"); call.MemberJoined += m => { names[m.Id] = m.Name; Console.WriteLine($"{At()} + {m.Name}"); }; call.MemberLeft += id => Console.WriteLine($"{At()} - {names[id]}");
     call.Recognised += (a, b) => Console.WriteLine($"{At()} {names[a]} is {names[b]}"); call.SelfMuted += m => Console.WriteLine($"{At()} muted {m}");
     var slots = new Dictionary<ulong, ulong>(); var named = new List<long>(); var opened = new Dictionary<ulong, long>(); var next = 1000UL; call.Named += (slot, user) => { lock (sync) { var ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); if (user == 0) { slots[slot] = ++next; names[next] = "..."; opened[slot] = ms; } else { names[slots[slot]] = names[user]; named.Add(ms - opened[slot]); } } };
-    call.VoiceReceived += (u, pcm) => { if (Talkie.Discord.VoiceRouter.IsSlot(u)) lock (sync) u = slots[u]; var loud = false; foreach (var x in pcm) loud |= Math.Abs((int)x) > 300; if (loud) lock (sync) got.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), u)); };
+    call.VoiceReceived += (u, pcm) => { if (Talkie.Voices.VoiceRouter.IsSlot(u)) lock (sync) u = slots[u]; var loud = false; foreach (var x in pcm) loud |= Math.Abs((int)x) > 300; if (loud) lock (sync) got.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), u)); };
     var cpu = self.TotalProcessorTime; call.Start(); var advice = ""; var modes = new List<(long T, bool Live)>();
     for (var i = 0; i < seconds * 10; i++) { Thread.Sleep(100); if (call.Advice?.ToString() != advice) { advice = call.Advice?.ToString(); modes.Add((DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), advice == null)); Console.WriteLine($"{At()} {(advice == null ? "signs" : "by voice")}"); } }
     self.Refresh(); var used = (self.TotalProcessorTime - cpu).TotalSeconds / seconds * 100; call.DisposeAsync().AsTask().Wait();
@@ -457,68 +458,25 @@ void Who()
             for (var i = 0; i < length; i++) { pcm.Add((short)Math.Clamp(voices[w][at[w] + i] * gain * 14000, -32767, 32767)); owner.Add((sbyte)w); }
             at[w] += length; plan.Add((w, from, pcm.Count)); var pause = (int)(16000 * (random.Next(4) == 0 ? .08 : .3 + random.NextDouble())); for (var i = 0; i < pause; i++) { pcm.Add(0); owner.Add(-1); }
         }
-        using var prints = new Talkie.Discord.VoicePrints(Path.Combine(root, "assets", "voiceprint.onnx")); var router = new Talkie.Discord.VoiceRouter(prints);
+        using var prints = new Talkie.Voices.VoicePrints(Path.Combine(root, "assets", "voiceprint.onnx")); var router = new Talkie.Voices.VoiceRouter(prints);
         // Every delivered block is found again in the original by its content.
         var heard = new Dictionary<long, List<ulong>>(); var owners = new List<ulong>(); var open = new Dictionary<ulong, int>(); var given = new Dictionary<long, List<int>>(); var begun = new Dictionary<int, long>(); long clockNow = 0; var where = new Dictionary<long, long>(); for (var i = 0; i < pcm.Count; i++) if (pcm[i] != 0) pcm[i] += (short)random.Next(-2, 3); var data = pcm.ToArray(); long Hash(ReadOnlySpan<short> b) { long h = 17; foreach (var x in b) h = h * 1000003 + x; return h; }
         for (var i = 0; i + 320 <= data.Length; i += 320) if (data.AsSpan(i, 320).ToArray().Any(x => x != 0)) where[Hash(data.AsSpan(i, 320))] = i / 320;
-        ulong shownTo = 0; router.VoiceReceived += (user, b) => { if (args.Contains("--events") && user != shownTo) Console.WriteLine($"  g{g / size} {clockNow * .02:0.00} words to {(user > 9999 ? "slot " + (user & 3) : user)}"); shownTo = user; if (where.TryGetValue(Hash(b), out var f)) { if (!given.TryGetValue(f, out var l)) given[f] = l = []; if (!open.TryGetValue(user, out var k)) { k = open[user] = owners.Count; owners.Add(user); } l.Add(k); waits.Add((int)(clockNow - f) * 20); } }; router.Named += (slot, user) => { if (args.Contains("--events")) Console.WriteLine($"  g{g / size} {clockNow * .02:0.00} slot {slot & 3} -> {user}"); if (user == 0) { open[slot] = owners.Count; begun[owners.Count] = clockNow; owners.Add(slot); } else { if (Talkie.Discord.VoiceRouter.IsSlot(owners[open[slot]])) naming.Add((int)(clockNow - begun[open[slot]]) * 20); else renamed++; owners[open[slot]] = user; } }; router.StrangerHeard += _ => strangers++;
+        ulong shownTo = 0; router.VoiceReceived += (user, b) => { if (args.Contains("--events") && user != shownTo) Console.WriteLine($"  g{g / size} {clockNow * .02:0.00} words to {(user > 9999 ? "slot " + (user & 3) : user)}"); shownTo = user; if (where.TryGetValue(Hash(b), out var f)) { if (!given.TryGetValue(f, out var l)) given[f] = l = []; if (!open.TryGetValue(user, out var k)) { k = open[user] = owners.Count; owners.Add(user); } l.Add(k); waits.Add((int)(clockNow - f) * 20); } }; router.Named += (slot, user) => { if (args.Contains("--events")) Console.WriteLine($"  g{g / size} {clockNow * .02:0.00} slot {slot & 3} -> {user}"); if (user == 0) { open[slot] = owners.Count; begun[owners.Count] = clockNow; owners.Add(slot); } else { if (Talkie.Voices.VoiceRouter.IsSlot(owners[open[slot]])) naming.Add((int)(clockNow - begun[open[slot]]) * 20); else renamed++; owners[open[slot]] = user; } }; router.StrangerHeard += _ => strangers++;
         for (var i = 0; i < size; i++) router.Place((ulong)(1000 + i)); router.Live = true; var split = (int)(told * 16000 / 320) * 320;
         for (var i = 0; i + 320 <= data.Length; i += 320)
         {
             if (i == split) router.Live = false;
             if (i < split) for (var w = 0; w < size; w++) { var t = i - late * 320; router.Speaking((ulong)(1000 + w), t >= 0 && (owner[t] == w || Enumerable.Range(1, 10).Any(b => t - b * 320 >= 0 && owner[t - b * 320] == w))); }
-            clockNow = i / 320; if (i == split) { if (args.Contains("--show")) for (var x = 0; x < size; x++) { var own = data.AsSpan(0, split).ToArray().Where((_, q) => owner[q] == x).ToArray(); var clip = own.Length > 32000 ? prints.Print(own.AsSpan(own.Length - 32000)) : null; Console.WriteLine($"  group {g / size} person {x}: known {prints.Knows((ulong)(1000 + x))}, own clip against " + string.Join(" ", Enumerable.Range(0, size).Select(y => clip == null ? "-" : prints.Score((ulong)(1000 + y), clip).ToString("0.00")))); } waits.Clear(); naming.Clear(); renamed = 0; } var t0 = Stopwatch.GetTimestamp(); router.Push(data.AsSpan(i, 320)); ticks += Stopwatch.GetTimestamp() - t0; frames++;
+            clockNow = i / 320; if (i == split) { if (args.Contains("--show")) for (var x = 0; x < size; x++) { var own = data.AsSpan(0, split).ToArray().Where((_, q) => owner[q] == x).ToArray(); var clip = own.Length > 32000 ? prints.Hear(own.AsSpan(own.Length - 32000)) : null; Console.WriteLine($"  group {g / size} person {x}: known {prints.Knows((ulong)(1000 + x))}, own clip against " + string.Join(" ", Enumerable.Range(0, size).Select(y => clip == null ? "-" : prints.Same((ulong)(1000 + y), clip).ToString("0.0")))); } waits.Clear(); naming.Clear(); renamed = 0; } var t0 = Stopwatch.GetTimestamp(); router.Push(data.AsSpan(i, 320)); ticks += Stopwatch.GetTimestamp() - t0; frames++;
         }
-        foreach (var (f, l) in given) heard[f] = [.. l.Select(k => owners[k])]; allWaits.AddRange(waits); allNaming.AddRange(naming); allRenamed += renamed; unnamed += owners.Count(Talkie.Discord.VoiceRouter.IsSlot); waits.Clear(); naming.Clear();
+        foreach (var (f, l) in given) heard[f] = [.. l.Select(k => owners[k])]; allWaits.AddRange(waits); allNaming.AddRange(naming); allRenamed += renamed; unnamed += owners.Count(Talkie.Voices.VoiceRouter.IsSlot); waits.Clear(); naming.Clear();
         foreach (var (h, f) in where) { var mode = f * 320 < split ? 0 : 1; var truth = owner[(int)f * 320 + 160]; if (truth < 0) continue; total[mode, 0]++; if (!heard.TryGetValue(f, out var got)) total[mode, 1]++; else if (got.Contains((ulong)(1000 + truth))) total[mode, 2]++; else total[mode, 3]++; }
         foreach (var (w, a, b) in plan) { var mode = a < split ? 0 : 1; if (mode == 0 && b > split) continue; var fs = Enumerable.Range(a / 320 + 1, Math.Max(1, (b - a) / 320 - 2)).Where(f => heard.ContainsKey(f)).ToList(); turns[mode]++; if (fs.Count > 0 && fs.Count(f => heard[f].Contains((ulong)(1000 + w))) > .8 * fs.Count) clean[mode]++; else if (args.Contains("--show") && mode == 1) { var gap = plan.FindIndex(x => x.From == a) is > 0 and var ix ? (a - plan[ix - 1].To) / 16 : -1; var spoken = plan.Where(x => x.Who == w && x.To < split).Sum(x => x.To - x.From) / 16000.0; Console.WriteLine($"g{g / size} {a / 16000.0:0.0}s person {w} {(b - a) / 16000.0:0.0}s long, {gap} ms after the last, heard {spoken:0.0}s before; delivered {fs.Count}/{(b - a) / 320}, to {string.Join(" ", fs.SelectMany(f => heard[f]).GroupBy(u => u).Select(q => (q.Key >= 1000 ? (q.Key - 1000).ToString() : "?") + "x" + q.Count()))}"); } }
     }
     for (var m = 0; m < 2; m++) Console.WriteLine($"# {(m == 0 ? "signs from Discord" : "by voice alone    ")}: right person {100.0 * total[m, 2] / total[m, 0]:0.0} %, wrong {100.0 * total[m, 3] / total[m, 0]:0.0} %, not delivered {100.0 * total[m, 1] / total[m, 0]:0.0} %; whole turns right {clean[m]}/{turns[m]}");
     allWaits.Sort(); allNaming.Sort(); Console.WriteLine($"# by voice: words wait {allWaits.Average():0} ms on average, 95 % under {allWaits[(int)(allWaits.Count * .95)]} ms; name after {allNaming[allNaming.Count / 2]} ms (median), 90 % under {allNaming[(int)(allNaming.Count * .9)]} ms; corrected {allRenamed} of {allNaming.Count}, never named {unnamed}");
     Console.WriteLine($"# strangers {strangers}; cost {100.0 * ticks / Stopwatch.Frequency / (frames * .02):0.00} % of one core");
-}
-
-// Several real voices at the same time, placed left and right like in a call, taken apart again by the real splitter.
-void Split()
-{
-    var people = int.Parse(Arg("people", "2")); var late = int.Parse(Arg("late", "60")) * 16;
-    var files = Directory.GetFiles(args[1], "*.wav", SearchOption.AllDirectories).Order().ToArray();
-    double[] places = [0, 1, -1, .5, -.5, .75, -.75]; double total = 0, raw = 0; var n = 0; long ticks = 0; double seconds = 0;
-    for (var g = 0; g + people <= files.Length; g += people)
-    {
-        var voices = files[g..(g + people)].Select(Wav.Read).ToArray();
-        foreach (var x in voices) { var loud = .01f * x.Max(); var gain = .12f / MathF.Sqrt(x.Where(v => Math.Abs(v) > loud).Average(v => v * v)); for (var i = 0; i < x.Length; i++) x[i] *= gain; } // Discord evens out loudness too
-        // one after the other for a moment, then all together
-        var offset = Enumerable.Range(0, people).Select(i => i * 16000).ToArray();
-        var length = Enumerable.Range(0, people).Max(i => offset[i] + voices[i].Length) + 8000;
-        var gains = Enumerable.Range(0, people).Select(i => Talkie.Discord.DiscordLink.Pan(i)).ToArray();
-        var stereo = new short[length * 2];
-        for (var t = 0; t < length; t++)
-        {
-            double l = 0, r = 0;
-            for (var i = 0; i < people; i++) if (t - offset[i] is >= 0 and var k && k < voices[i].Length) { l += voices[i][k] * gains[i].Left; r += voices[i][k] * gains[i].Right; }
-            stereo[2 * t] = (short)Math.Clamp(l * 16000, -32768, 32767); stereo[2 * t + 1] = (short)Math.Clamp(r * 16000, -32768, 32767);
-        }
-        var got = Enumerable.Range(0, people).Select(_ => new float[length + 16000]).ToArray(); var at = 0; var fed = new int[people]; var starts = new int[people];
-        var outs = Enumerable.Range(0, people).Select(_ => new List<float>()).ToArray();
-        var splitter = new Talkie.Discord.VoiceSplitter((user, pcm) => { foreach (var v in pcm) outs[(int)user].Add(v / 32768f); });
-        for (var i = 0; i < people; i++) splitter.Place((ulong)i, gains[i].Left, gains[i].Right);
-        for (; at < length; at += 160)
-        {
-            for (var i = 0; i < people; i++) { splitter.Speaking((ulong)i, at >= offset[i] + late && at < offset[i] + voices[i].Length + late); }
-            var t0 = Stopwatch.GetTimestamp(); splitter.Push(stereo.AsSpan(at * 2, Math.Min(320, stereo.Length - at * 2))); ticks += Stopwatch.GetTimestamp() - t0;
-        }
-        seconds += length / 16000.0;
-        for (var i = 0; i < people; i++)
-        {
-            var (sdr, shift) = Wav.Distortion(voices[i], [.. outs[i]]);
-            var mix = new float[voices[i].Length]; for (var k = 0; k < mix.Length; k++) mix[k] = (stereo[2 * (k + offset[i])] + stereo[2 * (k + offset[i]) + 1]) / 65536f;
-            var before = Wav.Distortion(voices[i], mix).Sdr; total += sdr; raw += before; n++;
-            if (args.Contains("--show")) Console.WriteLine($"{Path.GetFileNameWithoutExtension(files[g + i])}: {before:0.0} dB -> {sdr:0.0} dB (shift {shift})");
-            if (Arg("out", "") is { Length: > 0 } o) { Directory.CreateDirectory(Path.Combine(o, "split")); Directory.CreateDirectory(Path.Combine(o, "mixed")); Wav.Write(Path.Combine(o, "split", Path.GetFileName(files[g + i])), [.. outs[i]], 16000); Wav.Write(Path.Combine(o, "mixed", Path.GetFileName(files[g + i])), mix, 16000); }
-        }
-    }
-    Console.WriteLine($"# {people} at once: voice against the rest {raw / n:0.0} dB before, {total / n:0.0} dB after; cost {ticks * 100.0 / Stopwatch.Frequency / seconds:0.00} % of one core");
 }
 
 // Plays recordings like any other program would, so that the application can be tested on real captured audio.

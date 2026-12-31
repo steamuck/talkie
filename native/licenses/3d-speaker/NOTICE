@@ -1,0 +1,7 @@
+CAM++: A Fast and Efficient Network for Speaker Verification Using Context-Aware Masking
+Hui Wang, Siqi Zheng, Yafeng Chen, Luyao Cheng, Qian Chen
+https://github.com/modelscope/3D-Speaker
+Licensed under the Apache License 2.0, see LICENSE in this folder.
+
+assets/voiceprint.onnx is a changed version of the network: Talkie trained it further, so that it knows people from a word
+or two, also when these had to be taken out of the words of others.

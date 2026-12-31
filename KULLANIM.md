@@ -21,7 +21,7 @@ Canlı sayfasının solunda üç anahtar var. İstediğini, istediğin an, Talki
 | Kaynak | Ne çevirir |
 | --- | --- |
 | **Discord** | Aramadaki herkesi kendi adıyla |
-| **Masaüstü** | Oyunları, videoları ve başka programlardaki görüşmeleri, her programı ayrı ayrı |
+| **Masaüstü** | Oyunları, videoları ve başka programlardaki görüşmeleri; her programı ve içinde konuşan her sesi ayrı ayrı |
 | **Benim sözlerim** | Mikrofonunu, karşındakilerin diline |
 
 **Masaüstü** açıkken ses çıkaran programlar listede belirir. **Tüm programlar** hepsini çevirir, yanındaki anahtarla tek tek kapatırsın. **Seçtiklerim** yalnızca açtıklarını çevirir. Müzik programları kapalı gelir. Discord anahtarı açıkken Discord'un sesi burada ikinci kez çevrilmez.
@@ -29,6 +29,17 @@ Canlı sayfasının solunda üç anahtar var. İstediğini, istediğin an, Talki
 Sağdaki listede **Tümü**, **Discord**, **Masaüstü** ve **Ben** ile süzebilir, konuşmayı metin ya da altyazı dosyası (SRT) olarak kaydedebilirsin.
 
 **Mesaj kopyalama:** Biten bir mesajın yazısını fareyle seçip Ctrl + C'ye bas ya da sağ tıklayıp neyi kopyalayacağını seç. Fare mesajın üzerindeyken saatin yanında çıkan düğme çeviriyi tek tıkla kopyalar.
+
+## Herkes kendi satırında
+
+Discord da programlar da bütün sesleri karışık çalar. İki kişi üst üste konuşmaya başladığı anda Talkie sesleri birbirinden ayırır ve herkesin sözünü kendi satırına yazar. Discord'dakiler kendi adıyla görünür. Bir videoda, oyunda ya da görüşmede konuşanlar "Chrome · 1", "Chrome · 2" gibi numara ve ayrı renk alır.
+
+- **Tek kişi konuşurken** hiçbir şey değişmez: yazı aynı hızda gelir. Ayırma yalnızca sesler üst üste bindiğinde çalışır ve o sözler yaklaşık bir saniye daha geç görünür.
+- **Talkie sesleri dinledikçe tanır.** En zor an başlangıçtır: tek başına hiç duyulmamış bir sesi ayırmak da tanımak da daha güçtür. Ses tanındıkça yanlış yazılmış eski satırlar kendiliğinden doğru kişiye geçer.
+- **Bir söz yanlış kişiye yazıldıysa** mesaja sağ tıkla ve **Bunu kim söyledi?** altından doğru kişiyi seç. Programlarda, henüz fark edilmemiş bir ses için **Başka biri**'ni seç. Talkie bundan öğrenir: o ses bundan sonra daha iyi tanınır.
+- **"Bilinmeyen 1" gibi adsız bir ses** için soldaki listede ona sağ ya da sol tıkla ve **Bu kim?** altından kişiyi seç. O sesin bütün satırları, eskileri de, o kişinin olur.
+- **Ayarlar > Konuşanlar** ayırmayı açar, kapatır ya da programlarda kullanmaz. **Otomatik**'te Talkie, bilgisayarın yetişemiyorsa ayırmayı kendiliğinden bırakır. Aynı sayfa, bilgisayarının sesleri ne kadar hızlı ayırdığını gösterir.
+- Sesler yalnızca bellekte tutulur, Talkie durunca silinir.
 
 ## Altyazının yeri
 
@@ -54,12 +65,12 @@ Ayarlar > **Performans**. Çeviriyi her düzeyde **aynı model** yapar, düşük
 
 | Düzey | Kimin için | İlk sözler | Yenilenme | İşlemci | Bellek |
 | --- | --- | --- | --- | --- | --- |
-| **Hafif** | Zayıf bilgisayarlar, ağır oyunlar | 1,1 sn | 0,6 sn'de bir | %3-5 | 2 GB |
-| **Dengeli** | Çoğu bilgisayar | 0,9 sn | 0,4 sn'de bir | %3-8 | 2 GB |
-| **Yüksek** | 6 çekirdekli işlemci ve üstü | 0,8 sn | 0,3 sn'de bir | %5-17 | 2-4 GB |
-| **Azami** | Güçlü bilgisayarlar ya da başka bir şey çalışmıyorken | 0,7 sn | 0,2 sn'de bir | %6-27 | 2-4 GB |
+| **Hafif** | Zayıf bilgisayarlar, ağır oyunlar | 1,1 sn | 0,6 sn'de bir | %3-5 | 2,5 GB |
+| **Dengeli** | Çoğu bilgisayar | 0,9 sn | 0,4 sn'de bir | %3-8 | 2,5 GB |
+| **Yüksek** | 6 çekirdekli işlemci ve üstü | 0,8 sn | 0,3 sn'de bir | %5-17 | 2,5-4,5 GB |
+| **Azami** | Güçlü bilgisayarlar ya da başka bir şey çalışmıyorken | 0,7 sn | 0,2 sn'de bir | %6-27 | 2,5-4,5 GB |
 
-*6 çekirdekli bir Ryzen 5 5600X üzerinde, Türkçe, Rusça ve İngilizce seçiliyken ölçüldü. İşlemci yüzdesi, bir kişi hiç durmadan konuşurken bütün işlemcinin ne kadarının kullanıldığıdır; aynı anda üç kişi konuşursa iki üç katına çıkar, herkes susunca sıfıra iner. İlk sözler, kişi konuşmaya başladıktan ne kadar sonra yazıldıklarıdır.*
+*6 çekirdekli bir Ryzen 5 5600X üzerinde, Türkçe, Rusça ve İngilizce seçiliyken ölçüldü. İşlemci yüzdesi, bir kişi hiç durmadan konuşurken bütün işlemcinin ne kadarının kullanıldığıdır; aynı anda üç kişi konuşursa iki üç katına çıkar, herkes susunca sıfıra iner. Sesleri birbirinden ayırmak, yalnızca üst üste konuşulduğu sürece, Hafif'te %6, Azami'de %17'ye kadar daha ister. İlk sözler, kişi konuşmaya başladıktan ne kadar sonra yazıldıklarıdır.*
 
 - **Otomatik** bilgisayarına uyanı seçer.
 - **Ekran kartını kullan:** kart, biten cümleyi ikinci kez dinler. **Otomatik**'te Talkie, oyunun kartın belleğine ihtiyaç duyarsa kendiliğinden yer açar ve oyun kapanınca geri döner. **Açık** ve **Azami**'de hep kartta kalır.
@@ -75,12 +86,11 @@ Ayarlar > **Performans**. Çeviriyi her düzeyde **aynı model** yapar, düşük
 Talkie, Discord'a dokunmaz. Aramada kimlerin olduğunu ve kimin konuştuğunu ekrandaki Discord penceresinden okur: Windows'un ekran okuyucular için sunduğu yolla. Sesi de Discord'un hoparlöre verdiği sesten alır.
 
 - **Discord görünürken** (bir kenarı bile yeter) konuşan kişi Discord'un yeşil işaretinden bilinir. Talkie bu sırada herkesin sesini öğrenir.
-- **Discord arkada kaldığında, küçültüldüğünde ya da oyun tam ekranken** işaretler gelmez. Kişiler seslerinden tanınır. Yazı yine hemen akar, isim genellikle yarım saniye içinde yerine oturur; o ana kadar satırda "…" görürsün.
-- **Discord görünürken hiç konuşmamış biri** "Bilinmeyen 1" gibi görünür. Discord'u açtığında o konuşurken kendiliğinden adını alır, eski satırları da düzelir. Beklemek istemezsen listede ona tıkla ve **Bu ses: …** ile kim olduğunu seç.
+- **Discord arkada kaldığında, küçültüldüğünde ya da oyun tam ekranken** işaretler gelmez ya da seyrek gelir. Kişiler o zaman en çok seslerinden tanınır. Yazı yine hemen akar, isim genellikle yarım saniye içinde yerine oturur; o ana kadar satırda "…" görürsün.
+- **Discord görünürken hiç konuşmamış biri** "Bilinmeyen 1" gibi görünür. Discord'u açtığında o konuşurken kendiliğinden adını alır, eski satırları da düzelir. Beklemek istemezsen listede ona sağ tıkla ve **Bu kim?** altından seç.
 - **İki ekranın varsa** Discord'u ikinci ekranda açık bırakmak en iyi sonucu verir.
-- **Aynı anda konuşanlar:** Discord sesleri karışık çalar. Üst üste binen kelimeler ilk konuşana yazılır, bazıları kaybolabilir.
-- **Grup aramalarında** Discord konuşan kişiyi dışarıya göstermez. Adlar listelenir ama seslerle eşleştirmeyi **Bu ses: …** ile senin yapman gerekir. İki kişilik özel aramada buna gerek yoktur.
-- Öğrenilen sesler yalnızca bellekte durur, Talkie durunca silinir.
+- **Aynı anda konuşanlar** birbirinden ayrılır, bkz. [Herkes kendi satırında](#herkes-kendi-satırında). En iyi sonuç, Discord görünürken ve herkes en az bir kez tek başına konuştuktan sonra gelir.
+- **Grup aramalarında** Discord konuşan kişiyi dışarıya göstermez. Adlar listelenir ama seslerle eşleştirmeyi **Bu kim?** ile senin yapman gerekir. İki kişilik özel aramada buna gerek yoktur.
 - Listedeki bir kişiye tıklayarak dilini sabitleyebilir ya da onu çeviriden çıkarabilirsin. Dili sabitlemek ilk cümleyi hızlandırır.
 - Karşıdakiler, ekranını paylaşmadıkça Talkie'yi göremez. Konuşmaların yazıya döküldüğünü sen söyle: birçok ülkede bunun için izin gerekir.
 
@@ -94,7 +104,6 @@ Talkie, Discord'a dokunmaz. Aramada kimlerin olduğunu ve kimin konuştuğunu ek
 4. Talkie'de Ayarlar > Discord > **Gelişmiş bağlantı**'yı aç, **General Information** sekmesindeki **Application ID**'yi yapıştır.
 5. **Başlat**'a bas, Discord'da açılan pencerede **Yetkilendir**'e bas.
 
-**Sesleri sağa sola yerleştir** açıksa Talkie, Discord'dan herkesi biraz farklı bir yöne koymasını ister. Her Discord sürümü bunu yapmaz. Yapmazsa aynı anda konuşanların kelimeleri burada da birbirine karışabilir. Talkie kapanınca yönler eski haline döner.
 
 ## Kendi sözlerin: karşındakiler seni kendi dillerinde okur
 
@@ -148,7 +157,7 @@ Her dil için önce söylenişi, `=` işaretinden sonra aynı dildeki sade karş
 - **"Discord penceresini bir kez öne getir":** Discord, içeriğini diğer programlara ancak ekranda bir kez göründükten sonra açar. Simge durumundaysa tıklayıp aç, sonra kapatabilirsin.
 - **"Discord penceresi okunamadı":** Discord'un Ayarlar sayfası açıksa kapat. Sürerse Discord güncellenip iç adlarını değiştirmiş olabilir; bu adlar `assets/discord.json` dosyasındadır. O arada Discord'u kapatıp Masaüstü'nü aç: çeviri sürer, kişi adları olmaz.
 - **Gelişmiş bağlantıda "Discord izin vermedi":** Uygulama, Discord'da açık olandan başka bir hesapla oluşturulmuş. Ya doğru hesapla yeniden oluştur ya da gelişmiş bağlantıyı kapat.
-- **Gelişmiş bağlantıda "Discord sesleri sağa sola yerleştirmiyor":** Discord'un ses ayarlarını aynı anda tek bir program yönetebilir. Stream Deck gibi bir program Discord'a bağlıysa kapatıp Talkie'yi yeniden başlat. Sürerse Discord sürümün bunu yapmıyordur.
+- **Tek kişi iki kişi gibi ya da iki kişi tek kişi gibi yazılıyor:** Mesaja sağ tıklayıp doğrusunu seç; bir iki düzeltme çoğu zaman yeter. Tek bir anlatıcının olduğu videolarda Ayarlar > Konuşanlar > **Programlardaki sesleri de ayır**'ı kapatabilirsin.
 - **Bir kişi hiç yazıya dökülmüyor:** Talkie kısık mikrofonları kendiliğinden yükseltir, ama ses Discord'da da zor duyuluyorsa kişinin Discord'daki ses düzeyini artır.
 - Ayarlar `data/ayarlar.json`, olası hatalar `data/error.log` dosyasındadır.
 

@@ -11,6 +11,8 @@ namespace Talkie.Ipc;
 [JsonDerivedType(typeof(Init), "init")]
 [JsonDerivedType(typeof(Open), "open")]
 [JsonDerivedType(typeof(Close), "close")]
+[JsonDerivedType(typeof(Hold), "hold")]
+[JsonDerivedType(typeof(TakeBack), "takeBack")]
 [JsonDerivedType(typeof(Say), "say")]
 [JsonDerivedType(typeof(Progress), "progress")]
 [JsonDerivedType(typeof(Ready), "ready")]
@@ -22,8 +24,13 @@ namespace Talkie.Ipc;
 public abstract record Message;
 
 public sealed record Init(EngineSettings Settings) : Message;
-public sealed record Open(int Track, TrackSettings Settings) : Message;
+/// <param name="Anew">Somebody else speaks there from now on.</param>
+public sealed record Open(int Track, TrackSettings Settings, bool Anew = false) : Message;
 public sealed record Close(int Track) : Message;
+/// <summary>More words of this speaker are on their way, although nothing arrives for a moment.</summary>
+public sealed record Hold(int Track, bool On) : Message;
+/// <summary>The last samples sent for this speaker were not theirs alone. If they were, they come once more.</summary>
+public sealed record TakeBack(int Track, int Samples) : Message;
 public sealed record Say(int Track, string Text, string Language, int Voice) : Message;
 public sealed record Progress(int Done, int Total) : Message;
 /// <summary>Sent when the engine listens, and again whenever one of its helpers has joined.</summary>

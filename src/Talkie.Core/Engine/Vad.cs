@@ -20,7 +20,7 @@ public sealed class VadModel : IDisposable
     public State CreateState() => new(this);
     public void Dispose() { _session.Dispose(); _run.Dispose(); }
 
-    public sealed class State : IDisposable
+    public sealed class State : IVoiceDetector
     {
         readonly VadModel _owner;
         readonly float[] _x = new float[FrameSamples], _prob = new float[1];

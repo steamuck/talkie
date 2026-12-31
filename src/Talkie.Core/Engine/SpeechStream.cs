@@ -18,6 +18,35 @@ public interface ISpeechStream : IDisposable
     /// <param name="silent">Nothing was said since <see cref="Pause"/>.</param>
     void Finish(bool silent = false);
 
+    /// <summary>Now it is known who speaks, and so what they usually speak.</summary>
+    void Expect(string? language) { }
+
     /// <summary>The newest text, or null when nothing changed.</summary>
     AsrResult? Next();
+}
+
+/// <summary>Everybody who listens to the speakers.</summary>
+interface IListeners
+{
+    /// <param name="language">Null = find out.</param>
+    /// <param name="usual">What this speaker spoke before.</param>
+    /// <param name="known">More than a word or two says so.</param>
+    ISpeechStream Open(string? language, string? usual, bool known);
+    ISecondListener Second { get; }
+}
+
+/// <summary>Hears finished sentences once more.</summary>
+interface ISecondListener
+{
+    bool Knows(string? language);
+    /// <param name="done">Called from another thread when the answer is there.</param>
+    Check? Start(ReadOnlySpan<float> audio, string? language, Action done);
+    /// <summary>The better text for a sentence that the first listener wrote down as <paramref name="first"/>.</summary>
+    string Improve(Check check, string first);
+}
+
+/// <summary>Tells the speech of one speaker from everything else, frame by frame.</summary>
+interface IVoiceDetector : IDisposable
+{
+    float Process(ReadOnlySpan<float> frame);
 }

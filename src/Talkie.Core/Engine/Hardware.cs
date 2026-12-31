@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using Microsoft.Win32;
 using Talkie.Native;
+using Talkie.Voices;
 
 namespace Talkie.Engine;
 
@@ -55,6 +56,19 @@ public static unsafe partial class Hardware
         Extra.On => graphics != Extra.Off && card > PolishMemory,
         _ => FitsCard(level, graphics, card) && card > 11 * GB / 2,
     };
+
+    /// <summary>How the voices of people who talk at the same time are taken apart.</summary>
+    public static Apart.Plan Separation(PowerLevel level, bool always = false)
+    {
+        int Threads(int wanted) => Math.Clamp(wanted, 1, Math.Max(1, Environment.ProcessorCount / 2));
+        return (level == PowerLevel.Auto ? Suggest() : level) switch
+        {
+            PowerLevel.Light => new(1, 36, always, true),
+            PowerLevel.Balanced => new(Threads(2), 28, always),
+            PowerLevel.High => new(Threads(3), 24, always),
+            _ => new(Threads(4), 20, always),
+        };
+    }
 
     public static EngineSettings Choose(EngineSettings s)
     {

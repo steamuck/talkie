@@ -11,15 +11,6 @@ public sealed partial class Session
     /// <summary>In which order people were first met. Colour and voice follow from it, so they survive a restart or somebody leaving and coming back.</summary>
     readonly Dictionary<string, int> _places = [];
     readonly Dictionary<ulong, Person> _byUser = [];
-
-    /// <summary>A line of speech that is written down while its speaker is still being recognised.</summary>
-    sealed class Slot(int track)
-    {
-        public readonly Person Nobody = new(track, "", "…", null, Tint.Nobody, Origin.Discord);
-        public Person? Who;
-        public readonly List<LineView> Lines = [];
-    }
-    readonly Dictionary<int, Slot> _slots = [];
     string[] _into = [];
     Phrase _mineHint = new("mine.off");
     Person? _me;
@@ -58,8 +49,10 @@ public sealed partial class Session
     {
         _engine?.Send(new Close(p.Track));
         _byTrack.Remove(p.Track);
+        _speaking.Remove(p.Track);
         p.Speaking = false;
         if (p.Origin == Origin.Discord) People.Remove(p);
+        else if (_mixes.Find(m => m.Program == p) is { } mix) Unmix(mix);
         if (!p.IsMe) Retarget();
     }
 
@@ -103,7 +96,7 @@ public sealed partial class Session
             if (Programs.FirstOrDefault(p => p.Key.Equals("app:" + a.Exe, StringComparison.OrdinalIgnoreCase)) is { } known) known.Playing = a.Active;
             else if (AddProgram(a) is var added && _desktop != null) Introduce(added);
         }
-        MapPrograms();
+        Split();
     }
 
     /// <summary>Applies what the user decided about programs.</summary>
@@ -118,7 +111,7 @@ public sealed partial class Session
             (p.Muted, p.Speaking) = (!p.Muted, false);
             if (_byTrack.ContainsKey(p.Track)) OpenTrack(p);
         }
-        MapPrograms();
+        Split();
         Retarget();
     }
 
@@ -139,7 +132,7 @@ public sealed partial class Session
         var usual = Settings.TheirLanguage != mine ? Settings.TheirLanguage : Settings.Expected.FirstOrDefault(l => l != mine) ?? mine;
         // In a call the words are meant for the people there, not for a video that runs beside it.
         var origin = Room.Length > 0 ? Origin.Discord : Origin.Desktop;
-        var chosen = Audience.Choose(mine, usual, [.. _byTrack.Values.Where(p => p.Origin == origin && !p.Muted && (p.Key.Length > 0 || p.Spoken.Count > 0)).Select(p => p.Spoken)]);
+        var chosen = Audience.Choose(mine, usual, [.. Everybody().Where(p => p.Origin == origin && !p.Muted && (_byTrack.ContainsValue(p) || p.Spoken.Count > 0)).Select(p => p.Spoken)]);
         // The same two stay in the same order, or the lines would swap places all the time.
         return chosen.Length == _into.Length && chosen.All(_into.Contains) ? _into : chosen;
     }
@@ -149,8 +142,9 @@ public sealed partial class Session
     void Learn(Person p, string language, int letters)
     {
         p.Hear(language, letters);
+        VoicesOf(p)?.Learned();
         Retarget();
-        if (_discord == null || p.Origin != Origin.Discord || p.Key.Length == 0 || _discord is DiscordCall && IsStranger(p) || p.Usual == null || Settings.Speakers.GetValueOrDefault(p.Key)?.Usual == p.Usual) return;
+        if (_discord == null || p.Origin != Origin.Discord || p.Key.Length == 0 || IsStranger(p) || p.Usual == null || Settings.Speakers.GetValueOrDefault(p.Key)?.Usual == p.Usual) return;
         Remember(p);
     }
 
@@ -161,7 +155,7 @@ public sealed partial class Session
         if (Me is not { } me) return IsActive && Settings.HearDiscord ? new("mine.nocall") : chosen.Length == 0 ? new("mine.follow") : new("mine.into", string.Join(" + ", chosen.Select(Texts.Name)));
         if (_selfMuted) return new("mine.muted");
         if (_into is [var only] && only == me.Language) return new("mine.same");
-        var known = chosen.Length > 0 || _byTrack.Values.Any(p => !p.IsMe && !p.Muted && p.Spoken.Keys.Any(_into.Contains));
+        var known = chosen.Length > 0 || Everybody().Any(p => !p.IsMe && !p.Muted && p.Spoken.Keys.Any(_into.Contains));
         return new(known ? "mine.into" : "mine.guess", string.Join(" + ", _into.Select(Texts.Name)));
     }
 
@@ -187,9 +181,14 @@ public sealed partial class Session
 
     // ---- everybody ---------------------------------------------------------------------------------------------------
 
+    void OpenTracks()
+    {
+        foreach (var p in _byTrack.Values) OpenTrack(p);
+        foreach (var m in _mixes) OpenLines(m);
+    }
+
     void OpenTrack(Person p)
     {
-        if (_slots.TryGetValue(p.Track, out var slot)) { OpenSlot(p.Track, slot.Who); return; }
         if (p.Muted) { _engine?.Send(new Close(p.Track)); return; }
         var speak = p.IsMe ? Settings.SpeaksMe : Settings.SpeakIncoming;
         // Everybody gets a voice of their own; ten are available and the user keeps the chosen one.
@@ -198,38 +197,12 @@ public sealed partial class Session
         _engine?.Send(new Open(p.Track, new TrackSettings(p.Name, p.Language, p.IsMe ? _into[0] : Settings.MyLanguage, speak, voice, More: p.IsMe ? _into[1..] : null)));
     }
 
-    /// <summary>Until the speaker is known, only the languages of the call are.</summary>
-    void OpenSlot(int track, Person? who) => _engine?.Send(new Open(track, new TrackSettings(who?.Name ?? "", who?.Language, Settings.MyLanguage, Settings.SpeakIncoming, (Settings.MyVoice + 1 + (who == null ? 0 : Place(who.Key)) % 9) % 10, who == null ? "" : who.Heard)));
-
-    void NameSlot(int track, Person? who)
-    {
-        var slot = _slots[track];
-        (slot.Who ?? slot.Nobody).Speaking = false;
-        slot.Who = who;
-        if (who == null) { slot.Lines.Clear(); return; }
-        OpenSlot(track, who);
-        foreach (var line in slot.Lines.ToArray()) if (who.Muted) Remove(line.Id); else line.Person = who;
-        if (!who.Muted && slot.Lines.Exists(l => l.IsLive)) who.Speaking = true;
-    }
-
-    /// <summary>Members a voice without a name could belong to. Empty for everybody whose name is known.</summary>
-    public IEnumerable<Person> Candidates(Person p) => _discord is DiscordCall && IsStranger(p) ? People.Where(o => !IsStranger(o)) : [];
-
-    /// <summary>The user knows who the voice without a name is.</summary>
-    public void Identify(Person unnamed, Person person)
-    {
-        if (_discord is not DiscordCall call) return;
-        var (from, to) = (_byUser.First(u => u.Value == unnamed).Key, _byUser.First(u => u.Value == person).Key);
-        Task.Run(() => call.Identify(from, to));
-    }
-
-    bool IsStranger(Person p) => _byUser.Any(u => u.Value == p && u.Key < 1UL << 63);
-
     public void SetLanguage(Person p, string? language)
     {
         (p.Language, p.Heard) = (language, null);
         Remember(p);
         if (_byTrack.ContainsKey(p.Track)) OpenTrack(p);
+        if (_mixes.Find(m => m.Program == p) is { } mix) OpenLines(mix);
         Retarget();
     }
 
@@ -252,7 +225,7 @@ public sealed partial class Session
     void Remember(Person p)
     {
         // "Unknown 1" is somebody else next time.
-        if (_discord is DiscordCall && IsStranger(p)) return;
+        if (IsStranger(p)) return;
         var known = Settings.Speakers.GetValueOrDefault(p.Key);
         Settings.Speakers[p.Key] = new SpeakerChoice { Language = p.Language, Muted = p.Origin == Origin.Discord && p.Muted, Usual = p.Origin == Origin.Discord ? p.Usual ?? known?.Usual : null };
         Settings.Save();
@@ -267,7 +240,7 @@ public sealed partial class Session
             if (Settings.Speakers.GetValueOrDefault(me.Key)?.Language == null) me.Language = Settings.MyLanguage;
             me.Name = MyName;
         }
-        foreach (var p in _byTrack.Values) OpenTrack(p);
+        OpenTracks();
         RebuildVoiceMap();
         _headphones?.Dispose();
         _cable?.Dispose();

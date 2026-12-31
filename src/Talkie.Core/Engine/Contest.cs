@@ -14,7 +14,9 @@ sealed record Rival(string[] Languages, Func<ISpeechStream> Open, float Offset, 
 /// models are of what they write, what language their text looks like, and how the voice sounds to a small model that
 /// knows nothing but languages. Models for which little speaks are never started, so a call costs what one language costs.
 /// </summary>
-sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLanguage letters, string? usual) : ISpeechStream
+/// <param name="usual">What this person spoke until now.</param>
+/// <param name="known">More than a word or two says so.</param>
+sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLanguage letters, string? usual, bool known = true) : ISpeechStream
 {
     const int Rate = 16000, Memory = Rate * 12;
     /// <summary>Audio before the first word that every utterance starts with.</summary>
@@ -30,11 +32,12 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
     readonly float[] _sound = new float[rivals.Sum(r => r.Languages.Length)];
     readonly List<float> _audio = [];
     AsrResult? _told;
+    string? _usual = usual;
     int _length, _asked, _heard, _chosen = -1;
-    bool _finished, _delivered, _settled;
+    bool _finished, _delivered, _settled, _expecting, _known = known;
 
     float Speech => (_length - Lead) / (float)Rate;
-    int Usual => Array.IndexOf(_languages, usual);
+    int Usual => Array.IndexOf(_languages, _usual);
 
     public void Push(ReadOnlySpan<float> samples)
     {
@@ -45,6 +48,13 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
         if (!begin) return;
         // Whoever spoke one language all evening will hardly change it now.
         for (var i = 0; i < rivals.Count; i++) if (rivals.Count == 1 || rivals[i].Light || Usual >= 0 && _home[Usual] == i || Usual < 0 && rivals.Count(r => !r.Light) == 1) Start(i);
+    }
+
+    public void Expect(string? language)
+    {
+        if (language == _usual || _settled) return;
+        (_usual, _known, _expecting) = (language, true, true);
+        if (Usual >= 0) Start(_home[Usual]);
     }
 
     void Start(int i)
@@ -65,7 +75,8 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
     public AsrResult? Next()
     {
         if (_delivered) return null;
-        var news = false;
+        var news = _expecting;
+        _expecting = false;
         for (var i = 0; i < rivals.Count; i++) news |= Step(i);
         if (!_settled && _languages.Length > 1) news |= Listen();
         if (!news && !_finished) return null;
@@ -148,6 +159,8 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
         var weight = Speech < 2 ? Math.Max(.4f, .57f + .3f * (Speech - 1)) : Math.Min(1, .87f + .065f * (Speech - 2));
         // Some models need longer than others before they write anything; later their silence speaks for itself.
         var silence = -6 * Math.Clamp((Speech - .9f) / .3f, 0, 1);
+        // A word or two hardly tell which language they are. When nothing follows, it is most likely the usual one.
+        var habit = _finished && _known ? Habit + 2 * Math.Clamp((1.5f - Speech) / .5f, 0, 1) : Habit;
         for (int r = 0, at = 0; r < rivals.Count; at += rivals[r++].Languages.Length)
         {
             var model = rivals[r];
@@ -155,7 +168,7 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
             var sure = _out[r] ? -50 : _streams[r] == null ? 0 : _last[r] is { Text.Length: > 0, Sure: > LiveEar.Nothing } l ? Math.Clamp(weight * (model.Offset + model.Slope * l.Sure), -12, 6) : silence;
             var text = model.Languages.Length > 1 && _last[r] is { Text.Length: > 0 } t ? letters.Judge(t.Text, model.Languages) : null;
             for (var i = 0; i < model.Languages.Length; i++)
-                scores[at + i] = sure + SoundWeight * _sound[at + i] + (text == null ? 0 : text[i] <= -99 ? -12 : LetterWeight * Math.Max(-12, text[i])) + (at + i == Usual ? Habit : 0);
+                scores[at + i] = sure + SoundWeight * _sound[at + i] + (text == null ? 0 : text[i] <= -99 ? -12 : LetterWeight * Math.Max(-12, text[i])) + (at + i == Usual ? habit : 0);
         }
         return scores;
     }
@@ -163,7 +176,7 @@ sealed class Contest(IReadOnlyList<Rival> rivals, LanguageEar? tongue, TextLangu
     AsrResult? Result(int i, float[] scores)
     {
         // A bang at the end of a sentence can spoil the last hearing; the words that were clear before it stay.
-        var nothing = _told is { } t ? t with { IsFinal = true, Fixed = t.Text.Length } : new AsrResult("", true, usual, 0, -9);
+        var nothing = _told is { } t ? t with { IsFinal = true, Fixed = t.Text.Length } : new AsrResult("", true, _usual, 0, -9);
         if (i < 0 || _last[_home[i]] is not { } r || r.Text.Length == 0) return _finished ? nothing : null;
         var model = rivals[_home[i]];
         var alone = _settled || rivals.Count == 1;

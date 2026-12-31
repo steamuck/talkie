@@ -14,7 +14,7 @@ public sealed class AudioCapture : IDisposable
     public enum Kind { App, System, Microphone, Speakers }
     public delegate void DataHandler(ReadOnlySpan<short> pcm);
 
-    readonly WaveFormat _format;
+    static readonly WaveFormat Format = new(16000, 16, 1);
     readonly Kind _kind;
     readonly string? _target;
     readonly int _process;
@@ -27,13 +27,10 @@ public sealed class AudioCapture : IDisposable
     public event Action<Phrase?>? StatusChanged;
 
     /// <param name="target">Executable name for <see cref="Kind.App"/>, device id or null for a microphone.</param>
-    /// <param name="stereo">Delivers left and right interleaved instead of one channel.</param>
     /// <param name="process">Listens to exactly this process and its children instead of looking for the name.</param>
-    public AudioCapture(Kind kind, string? target, DataHandler data, bool stereo = false, int process = 0)
+    public AudioCapture(Kind kind, string? target, DataHandler data, int process = 0)
     {
-        _process = process;
-        _format = new WaveFormat(16000, 16, stereo ? 2 : 1);
-        (_kind, _target, _data) = (kind, target, data);
+        (_kind, _target, _data, _process) = (kind, target, data, process);
         _loop = Task.Run(Loop);
     }
 
@@ -84,7 +81,7 @@ public sealed class AudioCapture : IDisposable
 
     async Task<WasapiRecorder> Open(int pid)
     {
-        var b = new WasapiRecorderBuilder().WithFormat(_format);
+        var b = new WasapiRecorderBuilder().WithFormat(Format);
         switch (_kind)
         {
             case Kind.App: return await b.WithProcessLoopback((uint)pid, ProcessLoopbackMode.IncludeTargetProcessTree).BuildAsync();

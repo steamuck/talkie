@@ -3,20 +3,22 @@ using Talkie.Audio;
 using Talkie.Discord;
 using Talkie.Engine;
 using Talkie.Ipc;
+using Talkie.Voices;
 
 namespace Talkie.Model;
 
 public sealed partial class Session
 {
     IDiscordSource? _discord;
-    /// <summary>The previous Discord connection putting everybody's voice back in the middle.</summary>
+    /// <summary>The previous Discord connection saying goodbye.</summary>
     Task _leaving = Task.CompletedTask;
     DesktopSound? _desktop;
     AudioCapture? _mic, _played;
     SpeechPlayer? _headphones, _cable;
     // Read on audio threads, replaced as a whole on the window's thread.
     volatile Dictionary<ulong, int> _voiceTracks = [];
-    volatile Dictionary<string, int> _programTracks = [];
+    /// <summary>Where the sound of every program goes.</summary>
+    volatile Dictionary<string, AudioCapture.DataHandler> _programSounds = [];
     /// <summary>Muted in Discord means nobody is meant to hear it, so Talkie does not listen either.</summary>
     volatile bool _selfMuted;
     string? _selfName;
@@ -40,8 +42,8 @@ public sealed partial class Session
     {
         if (_desktop != null || _demo != null) return;
         foreach (var p in Programs) Introduce(p);
-        MapPrograms();
-        var desktop = new DesktopSound((exe, pcm) => { if (_ready && _programTracks.TryGetValue(exe, out var track)) _engine?.SendAudio(track, pcm); }, Settings.Wanted());
+        Split();
+        var desktop = new DesktopSound((exe, pcm) => { if (_programSounds.TryGetValue(exe, out var hear)) hear(pcm); }, Settings.Wanted());
         _desktop = desktop;
         desktop.Changed += apps => _ui.BeginInvoke(() => { if (_desktop == desktop) ShowPrograms(apps); });
     }
@@ -56,7 +58,7 @@ public sealed partial class Session
         MapPrograms();
     }
 
-    void MapPrograms() => _programTracks = Programs.Where(p => !p.Muted && _byTrack.ContainsKey(p.Track)).ToDictionary(Exe, p => p.Track, StringComparer.OrdinalIgnoreCase);
+    void MapPrograms() => _programSounds = Programs.Where(p => !p.Muted && _byTrack.ContainsKey(p.Track)).ToDictionary(Exe, p => _mixes.Find(m => m.Program == p)?.Feed is { } feed ? feed.Push : new AudioCapture.DataHandler(pcm => { if (_ready) _engine?.SendAudio(p.Track, pcm); }), StringComparer.OrdinalIgnoreCase);
 
     // ---- microphone ----------------------------------------------------------------------------------------------------
 
@@ -98,20 +100,23 @@ public sealed partial class Session
     {
         if (_discord != null) return;
         IDiscordSource d;
+        var assets = Path.Combine(Paths.Root, "assets");
         if (Settings.DiscordByApp || TestDiscord != null)
         {
-            var link = new DiscordLink(Settings.DiscordApp ?? "", Settings.Pass, Settings.SpreadVoices, TestDiscord?.Pipe, TestDiscord?.Api ?? "https://discord.com");
+            var link = new DiscordLink(Settings.DiscordApp ?? "", Settings.Pass, assets, _apart, TestDiscord?.Pipe, TestDiscord?.Api ?? "https://discord.com");
             link.PassChanged += pass => _ui.BeginInvoke(() => { Settings.Pass = pass; Settings.Save(); });
             d = link;
         }
         else
         {
-            d = new DiscordCall(Path.Combine(Paths.Root, "assets"), TestWindow);
-            foreach (var id in VoiceRouter.Slots) { var slot = new Slot(SlotTrack(id)); _slots[slot.Nobody.Track] = slot; _byTrack[slot.Nobody.Track] = slot.Nobody; OpenTrack(slot.Nobody); }
-            RebuildVoiceMap();
+            d = new DiscordCall(assets, _apart, TestWindow);
+            _mixes.Add(_call = new(FirstLine, new(FirstLine, "", "…", null, Tint.Nobody, Origin.Discord), _byUser));
+            OpenLines(_call);
         }
         _discord = d;
+        var call = _call;
         void OnUi(Action a) => _ui.BeginInvoke(() => { if (_discord == d) a(); });
+        int? Track(ulong id) => VoiceRouter.IsSlot(id) ? call?.Track(id) : _voiceTracks.TryGetValue(id, out var own) ? own : null;
         _selfMuted = false;
         d.PhaseChanged += (phase, text) => OnUi(() =>
         {
@@ -131,21 +136,20 @@ public sealed partial class Session
             RebuildVoiceMap();
         });
         d.MemberLeft += id => OnUi(() => { if (_byUser.Remove(id, out var p)) { RemovePerson(p); RebuildVoiceMap(); } });
-        d.Recognised += (stranger, user) => OnUi(() =>
+        d.Recognised += (stranger, user) => OnUi(() => { if (call != null) Recognised(call, stranger, user); });
+        d.Named += (turn, user) =>
         {
-            if (!_byUser.TryGetValue(stranger, out var unnamed) || !_byUser.TryGetValue(user, out var person)) return;
-            foreach (var line in Lines) if (line.Person == unnamed) line.Person = person;
-        });
-        d.Named += (slot, user) =>
-        {
-            // The engine has to forget the previous speaker's language before the first words of the next one arrive.
-            if (user == 0) OpenSlot(SlotTrack(slot), null);
-            OnUi(() => { if (_slots.ContainsKey(SlotTrack(slot))) NameSlot(SlotTrack(slot), user == 0 ? null : _byUser.GetValueOrDefault(user)); });
+            if (call == null) return;
+            if (user == 0) OpenLine(call, call.Track(turn), null, true);
+            OnUi(() => Named(call, turn, user));
         };
+        // In step with the sound, which goes the same way.
+        d.Waiting += (user, on) => { if (Track(user) is { } track) _engine?.Send(new Hold(track, on)); };
+        d.TakenBack += (user, samples) => { if (_ready && Track(user) is { } track) _engine?.Send(new TakeBack(track, samples)); };
         d.SelfMuted += muted => _selfMuted = muted;
         d.SelfNamed += name => OnUi(() => { _selfName = name; if (Me is { } me) me.Name = MyName; });
         // Straight from the audio thread to the engine: nothing waits for the window.
-        d.VoiceReceived += (user, pcm) => { if (_ready && _voiceTracks.TryGetValue(user, out var track)) _engine?.SendAudio(track, pcm); };
+        d.VoiceReceived += (user, pcm) => { if (_ready && Track(user) is { } track) _engine?.SendAudio(track, pcm); };
         d.Start(_leaving);
     }
 
@@ -155,22 +159,15 @@ public sealed partial class Session
         _discord = null;
         _leaving = Task.Run(async () => await d.DisposeAsync());
         foreach (var p in People.ToArray()) RemovePerson(p);
-        foreach (var track in _slots.Keys) { _engine?.Send(new Close(track)); _byTrack.Remove(track); }
-        _slots.Clear();
+        if (_call is { } call) Unmix(call);
+        _call = null;
         _byUser.Clear();
         RebuildVoiceMap();
         _selfMuted = false;
         (Phase, Room, DiscordText, Advice) = (DiscordPhase.Offline, "", null, null);
     }
 
-    static int SlotTrack(ulong slot) => FirstSlotTrack + (int)(slot & 3);
-
-    void RebuildVoiceMap()
-    {
-        var map = _byUser.Where(p => !p.Value.Muted).ToDictionary(p => p.Key, p => p.Value.Track);
-        if (_slots.Count > 0) foreach (var id in VoiceRouter.Slots) map[id] = SlotTrack(id);
-        _voiceTracks = map;
-    }
+    void RebuildVoiceMap() => _voiceTracks = _byUser.Where(p => !p.Value.Muted).ToDictionary(p => p.Key, p => p.Value.Track);
 
     // ---- synthetic speech -----------------------------------------------------------------------------------------------
 

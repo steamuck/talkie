@@ -183,13 +183,28 @@ public partial class LivePage : UserControl
     {
         if (sender is not Button { DataContext: Person p } b) return;
         var menu = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Right };
+        Fill(menu, p);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>The same with the right button, where the mouse is.</summary>
+    void OnPersonMenu(object sender, ContextMenuEventArgs e) { if (sender is Button { DataContext: Person p, ContextMenu: { } menu }) Fill(menu, p); }
+
+    void Fill(ContextMenu menu, Person p)
+    {
+        menu.Items.Clear();
         void Item(string text, bool on, Action act) { var m = new MenuItem { Header = text, IsChecked = on }; m.Click += (_, _) => act(); menu.Items.Add(m); }
+        // A voice without a name is pressed to give it one.
+        if (_session.Candidates(p) is { Count: > 0 } all)
+        {
+            menu.Items.Add(Rows.Title("person.who"));
+            foreach (var o in all) menu.Items.Add(Rows.Pick(o, false, () => _session.Identify(p, o)));
+            menu.Items.Add(new Separator());
+        }
         Item(Texts.T("person.detect"), p.Language == null, () => _session.SetLanguage(p, null));
         foreach (var l in Languages.All.Where(l => S.Expected.Contains(l.Code))) Item(Texts.Name(l.Code), p.Language == l.Code, () => _session.SetLanguage(p, l.Code));
         menu.Items.Add(new Separator());
-        foreach (var o in _session.Candidates(p)) Item(Texts.T("person.is", o.Name), false, () => _session.Identify(p, o));
         Item(Texts.T("person.skip"), p.Muted, () => _session.SetMuted(p, !p.Muted));
-        menu.IsOpen = true;
     }
 
     // ---- the transcript ------------------------------------------------------------------------------------------------
@@ -207,7 +222,7 @@ public partial class LivePage : UserControl
         var text = new StringBuilder();
         foreach (LineView l in _shown)
         {
-            text.Append('[').Append(l.TimeText).Append("] ").Append(l.Person.Name).Append(": ").AppendLine(l.Text);
+            text.Append('[').Append(l.TimeText).Append("] ").Append(l.Person.Label).Append(": ").AppendLine(l.Text);
             if (l.HasMore) text.Append("    ").AppendLine(l.More.Replace("\n", "\n    "));
             if (l.HasSource) text.Append("    ").AppendLine(l.Source);
         }
@@ -236,10 +251,22 @@ public partial class LivePage : UserControl
         menu.Items.Clear();
         void Item(string key, string text, string keys = "") { var m = new MenuItem { Header = Texts.T(key), InputGestureText = keys }; m.Click += (_, _) => Copy(text); menu.Items.Add(m); }
         if (Marked is { SelectedText: { Length: > 0 } some } box && row.IsAncestorOf(box)) Item("copy.marked", some, "Ctrl+C");
-        if (!l.HasSource) { Item("copy.message", l.Translations); return; }
-        Item("copy.translation", l.Translations);
-        Item("copy.source", l.Source);
-        Item("copy.both", l.Translations + "\n" + l.Source);
+        if (!l.HasSource) Item("copy.message", l.Translations);
+        else
+        {
+            Item("copy.translation", l.Translations);
+            Item("copy.source", l.Source);
+            Item("copy.both", l.Translations + "\n" + l.Source);
+        }
+        var (speakers, more) = _session.Speakers(l);
+        if (speakers.Count == 0) return;
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Rows.Title("line.who"));
+        foreach (var p in speakers) menu.Items.Add(Rows.Pick(p, p == l.Person, () => _session.Correct(l, p)));
+        if (!more) return;
+        var other = new MenuItem { Header = Texts.T("line.other") };
+        other.Click += (_, _) => _session.Correct(l, null);
+        menu.Items.Add(other);
     }
 
     void OnSave(object sender, RoutedEventArgs e)
@@ -259,7 +286,7 @@ public partial class LivePage : UserControl
         {
             var (from, to) = (lines[i].Time - lines[0].Time, lines[i].Ended - lines[0].Time);
             text.Append(i + 1).AppendLine().Append(from.ToString(@"hh\:mm\:ss\,fff")).Append(" --> ").AppendLine(to.ToString(@"hh\:mm\:ss\,fff"));
-            text.Append(lines[i].Person.Name).Append(": ").AppendLine(lines[i].Text).AppendLine();
+            text.Append(lines[i].Person.Label).Append(": ").AppendLine(lines[i].Text).AppendLine();
         }
         return text.ToString();
     }
